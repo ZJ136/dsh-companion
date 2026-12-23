@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Add a visible Client plugin: **伴侣** button in `conversation.composer.dock` opens a theme-token modal with **伴侣档案** and **对话** tabs. Profile creation/editing/deletion, chat via `chatAndWait`, whisper generation, cooldown/disabled/error status, and empty states are available in the UI.
+- Add `client.js`, Client manifest (`dsh.client`, `./client` export), zh/en `dshCompanion` dictionaries, and a Node test for client registration, locale parity, and manifest metadata.
+- Fix first-companion creation: with an empty store, clicking New now opens the profile form instead of staying on the empty state. Disable overlapping chat/whisper/save actions while one is running.
+- Live UI validation on DSH 0.3.0-rc.4: created and saved a profile, got `UI_OK` from chat, rendered a whisper, saw the 60s cooldown on a second click, deleted the profile, and cleaned the temporary store/session.
+- Update README/API/detail docs and bump to 0.2.0 (13 tests).
+
 ## 0.1.0
 
 - Initial companion core: profile store, dynamic `companion-<id>` persona presets, chat/chatAndWait through DSH sessionController, `createTask` plus `companion_start_task`, whisper generation, HTTP action route, and `ctx.companion` service.

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Companion core",
-    "description": "Local companion profiles, DSH session chat, task dispatch, and whisper generation ports for building pet-like agent frontends.",
+    "description": "A visible companion UI and core for DSH: local persona profiles, DSH session chat, task dispatch, and whisper generation.",
     "detail": "docs/DETAIL.md"
   }
 }

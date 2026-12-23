@@ -1,6 +1,6 @@
 # dsh-companion external contract (v1)
 
-`API_VERSION = 1`. The HTTP action names and Host service method names below are the stable boundary for UI shells such as a dsh-pet fork. Additive fields may appear; existing fields keep their meaning.
+`API_VERSION = 1`. The HTTP action names and Host service method names below are the stable boundary for UI shells such as the bundled Client panel and a dsh-pet fork. Additive fields may appear; existing fields keep their meaning. The bundled `client.js` uses the same-origin `POST /dsh-companion` action route.
 
 Plugin row config: `storeFile` (path; default `$DSH_HOME/companion/companions.json`), `defaultCwd` (fallback for new chat sessions), `defaultTaskPreset` (default `standard`), `defaultCompanionId` (used when a tool cannot infer a companion), and `presetOrder` (dynamic preset roster order; default 60).
 
