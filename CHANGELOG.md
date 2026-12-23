@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- Add DSH `0.4.0-alpha.1` to `engines.dsh` so the bundle is no longer refused by the upgraded runtime; no runtime API change was needed.
+- Re-verified on DSH 0.4.0-alpha.1: Companion dialog and profile list rendered; creating a temporary profile, dynamic `companion-<id>` preset registration, a real `chatAndWait` (`UPGRADE_OK`) and whisper generation all succeeded.
+- Keep 0.2.1’s optional whisper instruction and UI behavior unchanged.
+
 ## 0.2.1
 
 - Add optional `whisper(companionId, { instruction })` support (also accepted by the HTTP `whisper` action). It replaces the default whisper user prompt and uses a generic short-line system lead, so dsh-pet sleep-talk can route through companion whisper without losing its special instruction. `context` stays background-only and both inputs are bounded.

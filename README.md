@@ -2,7 +2,7 @@
 
 Companion plugin for DeepSeek Harness: local persona profiles, a visible chat/profile panel, DSH session chat, task-session dispatch, and a read-only whisper generator. The Host layer stays reusable by a dsh-pet fork or another client through `ctx.companion` and the HTTP port.
 
-Version 0.2.1 targets DSH `^0.3.0-rc.4` and is verified on DSH 0.3.0-rc.4.
+Version 0.2.2 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
 
 ## What is in this MVP
 
