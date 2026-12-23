@@ -31,7 +31,7 @@ Version 0.1.0 targets DSH `^0.3.0-rc.4` and is verified on DSH 0.3.0-rc.4.
 
 ## Not included yet
 
-This package is not a chat window, not a dsh-pet fork, and does not take over dsh-pet chat or whisper. dsh-pet 0.4.14 exposes only balance/voice/speech/memory providers through `petApi7340`; a fork or upstream hook is still needed for its visual shell. See `docs/DSH_PET_FORK.md` for the intended adapter boundary.
+This package is not a chat window, not a dsh-pet fork, and does not yet take over dsh-pet chat or whisper. dsh-pet 0.4.14 exposes balance/voice/speech/memory providers through `petApi7340`; its memory provider has a `generate` hook, but `ChatGenerateInput` lacks `petId`, and whisper/梦话 have no public generation hook. A small fork or upstream hook is still needed for the end-to-end adapter. A source clone is prepared at `dsh-pet-companion-fork/`; see `docs/DSH_PET_FORK.md` for the boundary.
 
 ## Install
 
