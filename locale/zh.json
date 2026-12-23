@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "伴侣核心",
+    "description": "为智能体前端提供本地 companion 档案、DSH 会话对话、新建任务会话与碎碎念生成接口。",
+    "detail": "docs/DETAIL.md"
+  }
+}

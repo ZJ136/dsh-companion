@@ -1,0 +1,4 @@
+# dsh-companion — companion core Host plugin.
+- insert:
+    - id: dsh-companion
+      name: '@local/dsh-companion'
