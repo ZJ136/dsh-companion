@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Add optional `whisper(companionId, { instruction })` support (also accepted by the HTTP `whisper` action). It replaces the default whisper user prompt and uses a generic short-line system lead, so dsh-pet sleep-talk can route through companion whisper without losing its special instruction. `context` stays background-only and both inputs are bounded.
+- Add a regression test for the custom instruction; 14 tests pass.
+
 ## 0.2.0
 
 - Add a visible Client plugin: **伴侣** button in `conversation.composer.dock` opens a theme-token modal with **伴侣档案** and **对话** tabs. Profile creation/editing/deletion, chat via `chatAndWait`, whisper generation, cooldown/disabled/error status, and empty states are available in the UI.

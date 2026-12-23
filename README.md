@@ -2,7 +2,7 @@
 
 Companion plugin for DeepSeek Harness: local persona profiles, a visible chat/profile panel, DSH session chat, task-session dispatch, and a read-only whisper generator. The Host layer stays reusable by a dsh-pet fork or another client through `ctx.companion` and the HTTP port.
 
-Version 0.2.0 targets DSH `^0.3.0-rc.4` and is verified on DSH 0.3.0-rc.4.
+Version 0.2.1 targets DSH `^0.3.0-rc.4` and is verified on DSH 0.3.0-rc.4.
 
 ## What is in this MVP
 
@@ -25,6 +25,7 @@ Version 0.2.0 targets DSH `^0.3.0-rc.4` and is verified on DSH 0.3.0-rc.4.
   - a small one-shot `ctx.llm.stream` call with a persona/whisper prompt
   - no tools are offered to this call; no automatic memory write
   - optional explicit model or DSH default model; character limit and in-memory throttle
+  - optional `instruction` for callers that need a different short prompt (for example dsh-pet sleep talk); context stays bounded and is explicitly background
 - External ports
   - Host service `ctx.companion`
   - authenticated DSH web route: `POST /dsh-companion` with an action payload
@@ -108,7 +109,7 @@ node --check index.js
 node --test "test/*.test.mjs"
 ```
 
-Thirteen tests cover profile validation/persistence, dynamic persona presets, chat session reuse and concurrent-chat serialization, task dispatch and the agent-tool privilege boundary, chatAndWait/timeout behavior, whisper model selection/clipping/throttling and serialization, HTTP content-type/method guards, cwd fallback, and the Client module slot/locale registration.
+Fourteen tests cover profile validation/persistence, dynamic persona presets, chat session reuse and concurrent-chat serialization, task dispatch and the agent-tool privilege boundary, chatAndWait/timeout behavior, whisper model selection/clipping/throttling/serialization and custom-instruction prompts, HTTP content-type/method guards, cwd fallback, and the Client module slot/locale registration.
 
 `npm run bench` runs a synthetic in-process microbenchmark (fake session controller; no model network calls). On the baseline machine with 40 companions: listCompanions ~0.12 ms/op, getCompanion ~0.003 ms/op, warm chat ~0.004 ms/op, saveCompanion (JSON write) ~1.8 ms/op, createTask (new session + JSON write) ~1.9 ms/op. These are local indicative numbers, not end-to-end model latency.
 

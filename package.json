@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-companion",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Companion plugin for DSH: local persona profiles, a visible companion profile/chat panel, DSH session chat, task dispatch, and whisper ports.",
   "license": "MIT",

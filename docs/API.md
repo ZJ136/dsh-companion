@@ -21,7 +21,7 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 | `createTask` | `{ companionId?, task, title?, preset?, cwd?, signal?, source? }` | `{ sessionId, companionId, preset, title, cwd, requestId, createdAt, source }` |
 | `listTasks` | `{ companionId?, limit? }` | `{ tasks: Task[] }` newest first |
 | `cancel` | `sessionId` | `{ sessionId, accepted }` |
-| `whisper` | `(companionId, { context?, signal? })` | `{ text, provider, model, maxChars, generatedAt }` or `{ skipped: true, reason: "disabled" or "throttled" }` |
+| `whisper` | `(companionId, { context?, instruction?, signal? })` | `{ text, provider, model, maxChars, generatedAt }` or `{ skipped: true, reason: "disabled" or "throttled" }`; `instruction` replaces the default short prompt for callers such as dsh-pet sleep talk |
 | `health` | — | service availability, store path, counts |
 | `handleAction` | HTTP payload | dispatches the actions below |
 | `syncPresets` | — | re-registers dynamic presets from the store |

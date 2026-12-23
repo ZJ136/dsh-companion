@@ -381,3 +381,14 @@ test("the authenticated-compatible HTTP route exposes every external port action
   await route.handler({ method: "GET", url: ROUTE }, fakeResponse());
   assert.equal((await call({ action: "listTasks" })).body.tasks.length, 0);
 });
+test("whisper instruction replaces the default prompt for dream talk", async (t) => {
+  const llm = fakeLlm("梦里也要记得喝水。");
+  const h = await setup(t, { llm });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "温柔、有点困。", whisper: { enabled: true, minIntervalMs: 0 } });
+  const result = await h.core.whisper("mei", { instruction: "你正在睡觉，含糊地说一句梦话。" });
+  assert.equal(result.ok, true);
+  const request = llm.streamCalls[0];
+  assert.match(request.system, /按给出的要求/);
+  assert.match(request.messages[0].content[0].text, /梦话/);
+  assert.doesNotMatch(request.messages[0].content[0].text, /请说一句此刻的碎碎念/);
+});
