@@ -10,14 +10,15 @@ Version 0.1.0 targets DSH `^0.3.0-rc.4` and is verified on DSH 0.3.0-rc.4.
   - id, name, description, persona, instructions, task preset, optional cwd, whisper settings
 - A dynamic DSH agent preset per companion: `companion-<id>`
   - persona prompt from the profile
-  - explicit native-tool allowlist (Memory Book tools, web search/fetch, `companion_start_task`)
+  - explicit native-tool allowlist (Memory Book tools and `companion_start_task`; no web, shell, file, or admin tools)
   - Memory Book affect owner becomes `persona:companion-<id>`; factual memories stay shared
 - Chat orchestration
   - `chat` opens or reuses the companion conversation session and queues the prompt
   - `chatAndWait` also waits for quiescence and returns the newest assistant text
 - Task dispatch
   - `createTask` creates a new top-level DSH session with a chosen task preset and prompt
-  - `companion_start_task` exposes the same operation to the agent and defaults the task cwd to the calling session cwd when the profile has no cwd
+  - `companion_start_task` exposes the same operation to the agent using the companion's configured task preset/cwd (or the calling session cwd fallback); the model cannot choose a preset or cwd
+- agent-visible task dispatch is permission-scoped: model-selected preset/cwd parameters were removed during the security review
   - `companion_manage` is an administrative Host tool for setup/integration checks; it is not included in the companion chat allowlist
 - Whisper generation
   - a small one-shot `ctx.llm.stream` call with a persona/whisper prompt
@@ -38,7 +39,7 @@ Install this directory as a local DSH bundle through **Plugins → Add plugin**,
 
 ## Quick start over the HTTP port
 
-All requests are same-origin POSTs to `/dsh-companion`. The DSH web layer owns authentication; do not expose this route on an untrusted network.
+All requests are same-origin POSTs to `/dsh-companion` with `Content-Type: application/json` (other content types get 415). The DSH web layer owns authentication: an unauthenticated request receives 401. Do not expose this route on an untrusted network.
 
 Create a companion:
 
@@ -96,7 +97,9 @@ node --check index.js
 node --test "test/*.test.mjs"
 ```
 
-Eight tests cover profile validation/persistence, dynamic persona presets, chat session reuse, task dispatch and the agent tool, chatAndWait/timeout behavior, whisper model selection/clipping/throttling, the HTTP port, and cwd fallback.
+Twelve tests cover profile validation/persistence, dynamic persona presets, chat session reuse and concurrent-chat serialization, task dispatch and the agent-tool privilege boundary, chatAndWait/timeout behavior, whisper model selection/clipping/throttling and serialization, HTTP content-type/method guards, and cwd fallback.
+
+`npm run bench` runs a synthetic in-process microbenchmark (fake session controller; no model network calls). On the baseline machine with 40 companions: listCompanions ~0.12 ms/op, getCompanion ~0.003 ms/op, warm chat ~0.004 ms/op, saveCompanion (JSON write) ~1.8 ms/op, createTask (new session + JSON write) ~1.9 ms/op. These are local indicative numbers, not end-to-end model latency.
 
 ## Files
 
@@ -104,8 +107,10 @@ Eight tests cover profile validation/persistence, dynamic persona presets, chat 
 - `docs/API.md` — stable v1 external contract.
 - `docs/DETAIL.md` — plugin manager detail page.
 - `docs/DSH_PET_FORK.md` — how a dsh-pet fork can attach without moving business logic into the fork.
+- `docs/SECURITY_AUDIT.md` — scope, findings fixed in this review, and residual risks.
+- `scripts/benchmark.mjs` — synthetic in-process microbenchmark (`npm run bench`).
 - `test/companion.test.mjs` — Node test runner tests.
 
 ## Live validation
 
-On this DSH 0.3.0-rc.4 installation the bundle was installed and activated, `companion_manage`/`companion_start_task` became available, and a temporary `selftest` profile was exercised end to end: `chatAndWait` returned a real reply from a `companion-selftest` session whose `memory_agent_context` reported `agentPreset: companion-selftest` and `affectOwner: persona:companion-selftest`; `whisper` returned a generated short line; `companion_start_task` created independent sessions and the calling-session cwd fallback was confirmed in the session header. The temporary profile, store, and test sessions were removed afterward. The bundle remains installed for the next integration step.
+On this DSH 0.3.0-rc.4 installation the bundle was installed and activated, `companion_manage`/`companion_start_task` became available, and a temporary `selftest` profile was exercised end to end: `chatAndWait` returned a real reply from a `companion-selftest` session whose `memory_agent_context` reported `agentPreset: companion-selftest` and `affectOwner: persona:companion-selftest`; `whisper` returned a generated short line; `companion_start_task` created independent sessions and the calling-session cwd fallback was confirmed in the session header. The temporary profile, store, and test sessions were removed afterward. After the security/performance review the bundle was reloaded and re-tested: the live companion session request header contained only the allowed Memory Book tools + `companion_start_task` (no web/admin tools), an immediate second whisper was throttled, and task dispatch still used the configured preset and workspace cwd. The bundle remains installed for the next integration step.

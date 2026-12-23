@@ -146,6 +146,9 @@ test("chat registers a persona preset, reuses its session, and resets after a pe
   assert.ok(allow.includes("memory_agent_context"));
   assert.ok(allow.includes("memory_recall"));
   assert.ok(allow.includes("companion_start_task"));
+  assert.equal(allow.includes("web_search"), false);
+  assert.equal(allow.includes("web_fetch"), false);
+  assert.equal(allow.includes("companion_manage"), false);
   const first = await h.core.chat("mei", "你好");
   assert.equal(first.accepted, true);
   assert.equal(first.createdSession, true);
@@ -250,7 +253,7 @@ test("whisper is disabled by default, uses the default or explicit model, and cl
   const skipped = await h.core.whisper("mei");
   assert.equal(skipped.skipped, true);
   assert.equal(skipped.reason, "disabled");
-  await h.core.saveCompanion({ id: "mei", whisper: { enabled: true, prompt: "说话轻一点", maxChars: 20 } });
+  await h.core.saveCompanion({ id: "mei", whisper: { enabled: true, prompt: "说话轻一点", maxChars: 20, minIntervalMs: 0 } });
   const generated = await h.core.whisper("mei", { context: "窗外在下雨。" });
   assert.equal(generated.ok, true);
   assert.equal(generated.text.length, 20);
@@ -273,10 +276,75 @@ test("whisper is disabled by default, uses the default or explicit model, and cl
   assert.equal(throttled.reason, "throttled");
 });
 
+test("whisper defaults to a 60s cooldown and serializes concurrent calls", async (t) => {
+  let active = 0;
+  let maxActive = 0;
+  let calls = 0;
+  const llm = {
+    async *stream() {
+      calls += 1;
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        yield { type: "text-delta", index: 0, text: "想你啦" };
+        yield { type: "finish", reason: { kind: "stop" } };
+      } finally { active -= 1; }
+    },
+  };
+  const h = await setup(t, { llm });
+  const saved = await h.core.saveCompanion({ id: "mei", name: "小梅" });
+  assert.equal(saved.companion.whisper.minIntervalMs, 60000);
+  await h.core.saveCompanion({ id: "mei", whisper: { enabled: true } });
+  const results = await Promise.all([h.core.whisper("mei"), h.core.whisper("mei"), h.core.whisper("mei")]);
+  assert.equal(calls, 1);
+  assert.equal(results.filter((item) => item.ok && !item.skipped).length, 1);
+  assert.equal(results.filter((item) => item.skipped && item.reason === "throttled").length, 2);
+  assert.equal(maxActive, 1);
+});
+
+test("concurrent chats for one companion open only one conversation session", async (t) => {
+  const controller = fakeSessionController();
+  const originalCreate = controller.create;
+  controller.create = async (request) => { await new Promise((resolve) => setTimeout(resolve, 10)); return originalCreate(request); };
+  const h = await setup(t, { sessionController: controller });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "测试角色。" });
+  const results = await Promise.all([h.core.chat("mei", "一"), h.core.chat("mei", "二"), h.core.chat("mei", "三")]);
+  assert.equal(new Set(results.map((item) => item.sessionId)).size, 1);
+  assert.equal(controller.calls.filter((call) => call.type === "create").length, 1);
+  assert.equal(controller.calls.filter((call) => call.type === "prompt").length, 3);
+});
+
+test("companion_start_task cannot choose a task preset or cwd from the model", async (t) => {
+  const h = await setup(t);
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "测试角色。", taskPreset: "standard", cwd: h.dir });
+  const tool = h.tools.get(COMPANION_TASK_TOOL);
+  assert.equal(Object.prototype.hasOwnProperty.call(tool.parameters.properties, "preset"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(tool.parameters.properties, "cwd"), false);
+  assert.equal(COMPANION_CHAT_TOOLS.includes("companion_manage"), false);
+  await tool.execute({ task: "安全边界测试", companionId: "mei", preset: "evil-preset", cwd: "C:\\Windows" }, { agent: { session: { header: { cwd: "C:\\should-not-be-used" } } } });
+  const create = h.services.sessionController.calls.find((call) => call.type === "create");
+  assert.equal(create.request.agentPreset, "standard");
+  assert.equal(create.request.cwd, h.dir);
+});
+
 function fakeRequest(payload) {
   const data = JSON.stringify(payload);
-  return { method: "POST", url: ROUTE, async *[Symbol.asyncIterator]() { yield Buffer.from(data); } };
+  return { method: "POST", url: ROUTE, headers: { "content-type": "application/json" }, async *[Symbol.asyncIterator]() { yield Buffer.from(data); } };
 }
+
+test("the HTTP route requires JSON content type and still rejects non-POST", async (t) => {
+  const h = await setup(t);
+  const route = h.routes.find((item) => item.path === ROUTE);
+  const response = fakeResponse();
+  const req = { method: "POST", url: ROUTE, headers: { "content-type": "text/plain" }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ action: "health" })); } };
+  await route.handler(req, response);
+  assert.equal(response.statusCode, 415);
+  assert.equal(JSON.parse(response.body).ok, false);
+  const getResponse = fakeResponse();
+  await route.handler({ method: "GET", url: ROUTE, headers: {} }, getResponse);
+  assert.equal(getResponse.statusCode, 405);
+});
 
 function fakeResponse() {
   const headers = {};

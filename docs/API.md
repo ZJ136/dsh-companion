@@ -27,13 +27,13 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 | `syncPresets` | — | re-registers dynamic presets from the store |
 | `dispose` | — | unregisters all dynamic presets |
 
-`companion_start_task` is an agent tool, not a service method. Its parameters are `task` (required), `title`, `companionId`, `preset`, `cwd`; it calls `createTask({ ..., source: "agent" })`. If `companionId` is omitted it tries the current session's `companion-*` preset, then the only profile, then `config.defaultCompanionId`, then creates a companion-less task with `standard`. When neither the tool argument `cwd` nor the companion `cwd` is set, the tool passes the calling session's `header.cwd` as a fallback; `createTask` itself does not inspect caller context.
+`companion_start_task` is an agent tool, not a service method. Its parameters are `task` (required), `title`, and `companionId` only; preset and cwd are deliberately not model inputs. It calls `createTask({ ..., source: "agent" })`, which uses the companion's configured `taskPreset` and `cwd` (then `config.defaultTaskPreset`). If `companionId` is omitted it tries the current session's `companion-*` preset, then the only profile, then `config.defaultCompanionId`, then creates a companion-less task with `standard`. When the companion has no `cwd`, the tool passes the calling session's `header.cwd` as a fallback; `createTask` itself does not inspect caller context. The trusted HTTP/management port may still pass an explicit `preset`/`cwd` after user configuration.
 
 `companion_manage` is an administrative agent tool that mirrors `handleAction` for setup and integration checks (actions: health, list/get/save/remove companion, get/reset conversation, chat, chatAndWait, createTask, listTasks, cancel, whisper). It is registered in the Host tool registry but deliberately absent from `COMPANION_CHAT_TOOLS`. It returns a JSON string of the action result.
 
 ## HTTP actions
 
-`POST /dsh-companion`, JSON body `{ "action": "...", ... }`. Same-origin authentication is provided by DSH's web server. Success is HTTP 200 with `{ "ok": true, ... }`; errors are `{ "ok": false, "error": "...", "code": "..." }` with 400/404/409/413/503/500.
+`POST /dsh-companion`, `Content-Type: application/json`, JSON body `{ "action": "...", ... }`, maximum 1 MiB. Same-origin authentication is provided by DSH's web server (an unauthenticated local request receives 401). Other methods get 405 and other content types get 415, which also reduces simple cross-site form CSRF. Success is HTTP 200 with `{ "ok": true, ... }`; errors are `{ "ok": false, "error": "...", "code": "..." }` with 400/404/409/413/415/503/500.
 
 | action | payload | result |
 |---|---|---|
@@ -70,15 +70,17 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 }
 ```
 
-`id` must match `[a-z0-9][a-z0-9-]{0,23}`. Omitted on create → generated `c-xxxxxxxx`. Derived read-only fields: `presetId = companion-<id>` and `owner = persona:companion-<id>`. `whisper.provider` and `whisper.model` must be set together; when omitted, the DSH `agentDefaultModel.currentSelection()` is used. `whisper.minIntervalMs` throttles in memory; it is not a persistent scheduler.
+`id` must match `[a-z0-9][a-z0-9-]{0,23}`. Omitted on create → generated `c-xxxxxxxx`. Derived read-only fields: `presetId = companion-<id>` and `owner = persona:companion-<id>`. `whisper.provider` and `whisper.model` must be set together; when omitted, the DSH `agentDefaultModel.currentSelection()` is used. `whisper.minIntervalMs` throttles in memory; it defaults to 60000 ms and is not a persistent scheduler. Whisper generation is also serialized by a single global gate, so concurrent callers cannot burst the model provider. On POSIX the store is written with mode 0600 in a 0700 directory (best effort; Windows uses its user profile ACLs).
 
 ## Dynamic preset
 
-Each companion registers a DSH agent preset with id `companion-<id>` and name equal to the profile name. Its composition: `@deepseek-ai/dsh-persona` (complete prefix built from persona + collaboration rules), optional working-directory context, latest-reminder, `@deepseek-ai/dsh-tool-registry-native` allowlist, `@deepseek-ai/dsh-tool-web`, and the standard compaction group. The allowlist is exactly `COMPANION_CHAT_TOOLS`: `companion_start_task`, `memory_agent_context`, `memory_search`, `memory_recall`, `memory_unified_search`, `memory_remember`, `memory_provenance`, `memory_feedback`, `memory_source_feedback`, `memory_find_conflicts`, `memory_affect_get`, `memory_affect_mark`, `memory_affect_forget`, `web_search`, `web_fetch`.
+Each companion registers a DSH agent preset with id `companion-<id>` and name equal to the profile name. Its composition: `@deepseek-ai/dsh-persona` (complete prefix built from persona + collaboration rules), optional working-directory context, latest-reminder, `@deepseek-ai/dsh-tool-registry-native` allowlist, and the standard compaction group. The allowlist is exactly `COMPANION_CHAT_TOOLS`: `companion_start_task`, `memory_agent_context`, `memory_search`, `memory_recall`, `memory_unified_search`, `memory_remember`, `memory_provenance`, `memory_feedback`, `memory_source_feedback`, `memory_find_conflicts`, `memory_affect_get`, `memory_affect_mark`, `memory_affect_forget`. Web, shell, file, and `companion_manage` are excluded from a companion chat; task work runs in a separate session under the trusted task preset.
 
 Changing name, description, persona, or instructions drops the stored conversation mapping; the next `chat` opens a fresh session under the new preset revision. Existing DSH sessions keep their started composition. Changing `taskPreset` or `cwd` only affects later `createTask` calls.
 
 ## Task sessions
+
+`createTask` is also callable from the trusted HTTP/management port with explicit `preset`/`cwd`; the agent tool does not expose those fields.
 
 `createTask` uses `sessionController.create({ agentPreset, cwd? })`, optionally `rename`, then `prompt` with a fresh request id. It records metadata only (no prompt body) in the local store; at most 200 task records are retained. The new session is a normal top-level DSH session, visible in the session list and independently stoppable. It is not a subagent child.
 

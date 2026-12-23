@@ -23,8 +23,6 @@ export const COMPANION_CHAT_TOOLS = Object.freeze([
   "memory_affect_get",
   "memory_affect_mark",
   "memory_affect_forget",
-  "web_search",
-  "web_fetch",
 ]);
 
 export class CompanionError extends Error {
@@ -46,6 +44,22 @@ function logWarn(log, message) {
 
 function logInfo(log, message) {
   if (log && typeof log.info === "function") log.info(message);
+}
+
+function withKeyLock(locks, key, task) {
+  const previous = locks.get(key) || Promise.resolve();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const tail = previous.then(() => gate);
+  locks.set(key, tail);
+  return (async () => {
+    await previous;
+    try { return await task(); }
+    finally {
+      release();
+      if (locks.get(key) === tail) locks.delete(key);
+    }
+  })();
 }
 
 function clip(value, max) {
@@ -120,7 +134,6 @@ export function buildCompanionPresetDefinition(profile, options = {}) {
       { id: "optional-working-directory-context", name: "@deepseek-ai/dsh-working-directory-context", config: { required: false } },
       { id: "latest-reminder", name: "@deepseek-ai/dsh-latest-reminder" },
       { id: "tool-registry-native", name: "@deepseek-ai/dsh-tool-registry-native", config: { allow: [...COMPANION_CHAT_TOOLS] } },
-      { id: "tool-web", name: "@deepseek-ai/dsh-tool-web", config: { fetch: true, searchTimeoutMs: 60000 } },
       {
         id: "compaction", name: "cordis:group", group: true, isolate: { compaction: true }, config: [
           { id: "compaction-basic", name: "@deepseek-ai/dsh-compaction-basic" },
@@ -174,7 +187,7 @@ function normalizeCwd(raw) {
 }
 
 function defaultWhisper() {
-  return { enabled: false, prompt: "", maxChars: 120, minIntervalMs: 0 };
+  return { enabled: false, prompt: "", maxChars: 120, minIntervalMs: 60000 };
 }
 
 function normalizeWhisper(raw, existing) {
@@ -267,6 +280,9 @@ export function createCompanionCore(options = {}) {
   let loading = null;
   let writeChain = Promise.resolve();
   const presets = new Map();
+  const presetLocks = new Map();
+  const chatLocks = new Map();
+  const whisperLocks = new Map();
   const lastWhisperAt = new Map();
 
   async function ensureLoaded() {
@@ -289,10 +305,15 @@ export function createCompanionCore(options = {}) {
   function persist() {
     const snapshot = JSON.stringify(state, null, 2) + "\n";
     const run = writeChain.catch(() => {}).then(async () => {
-      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
       const tmp = filePath + ".tmp-" + process.pid + "-" + randomBytes(4).toString("hex");
-      await fs.writeFile(tmp, snapshot, "utf8");
-      await fs.rename(tmp, filePath);
+      try {
+        await fs.writeFile(tmp, snapshot, { encoding: "utf8", mode: 0o600 });
+        await fs.rename(tmp, filePath);
+      } catch (error) {
+        await fs.rm(tmp, { force: true }).catch(() => {});
+        throw error;
+      }
     });
     writeChain = run.catch(() => {});
     return run;
@@ -316,6 +337,10 @@ export function createCompanionCore(options = {}) {
   }
 
   async function ensurePreset(profile) {
+    return withKeyLock(presetLocks, profile.id, () => ensurePresetLocked(profile));
+  }
+
+  async function ensurePresetLocked(profile) {
     const service = getHostService(ctx, "agentPresets");
     if (!service || typeof service.register !== "function") return null;
     const fingerprint = fingerprintOf(profile);
@@ -437,8 +462,12 @@ export function createCompanionCore(options = {}) {
   }
 
   async function chat(companionId, text, options2 = {}) {
-    await ensureLoaded();
     const cleanId = normalizeCompanionId(companionId);
+    return withKeyLock(chatLocks, cleanId, () => chatUnlocked(cleanId, text, options2));
+  }
+
+  async function chatUnlocked(cleanId, text, options2 = {}) {
+    await ensureLoaded();
     const profile = requireProfile(cleanId);
     const promptText = normalizeText(text, "text", 16000);
     const presetId = await ensurePreset(profile);
@@ -556,8 +585,13 @@ export function createCompanionCore(options = {}) {
   }
 
   async function whisper(companionId, options2 = {}) {
-    await ensureLoaded();
     const cleanId = normalizeCompanionId(companionId);
+    // One global gate keeps background whispers from bursting the model provider.
+    return withKeyLock(whisperLocks, "__all__", () => whisperUnlocked(cleanId, options2));
+  }
+
+  async function whisperUnlocked(cleanId, options2 = {}) {
+    await ensureLoaded();
     const profile = requireProfile(cleanId);
     const w = profile.whisper || defaultWhisper();
     if (!w.enabled) return { ok: true, apiVersion: API_VERSION, companionId: cleanId, skipped: true, reason: "disabled" };
@@ -658,6 +692,8 @@ export function makeCompanionRoute(core) {
       if (req.method !== "POST") { send(405, { ok: false, error: "POST required" }); return; }
       const pathname = new URL(req.url || "/", "http://localhost").pathname;
       if (pathname !== ROUTE && pathname !== ROUTE + "/") { send(404, { ok: false, error: "not found" }); return; }
+      const contentType = String(req.headers && req.headers["content-type"] || "").toLowerCase();
+      if (!contentType.startsWith("application/json")) { send(415, { ok: false, error: "Content-Type: application/json required" }); return; }
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
@@ -687,15 +723,13 @@ export function apply(ctx, config = {}) {
   ctx.provide("companion", core);
   ctx.effect(() => ctx.tools.register({
     name: COMPANION_TASK_TOOL,
-    description: "Start a new top-level DSH session for a user-requested task and send its first prompt. Use when the task needs files, terminal, multiple steps, or should appear separately in the session list. The new session runs independently; this tool only acknowledges that it was started. Do not use for casual conversation and never claim the task is finished.",
+    description: "Start a new top-level DSH session for a user-requested task using the companion's configured task preset and working directory (or the current session cwd), and send its first prompt. Use when the task needs files, terminal, multiple steps, or should appear separately in the session list. The new session runs independently; this tool only acknowledges that it was started. Do not use for casual conversation and never claim the task is finished.",
     parameters: {
       type: "object", additionalProperties: false,
       properties: {
         task: { type: "string", description: "The complete task prompt for the new session. Include the user's goal, context, constraints, and expected outcome." },
         title: { type: "string", description: "Optional short session title shown in the session list." },
         companionId: { type: "string", description: "Optional companion id that is starting the task. Omit when the current companion session can be identified automatically." },
-        preset: { type: "string", description: "Optional DSH agent preset id for the task session. Defaults to the companion taskPreset, then standard." },
-        cwd: { type: "string", description: "Optional working directory for the task session. Defaults to the companion cwd." },
       },
       required: ["task"],
     },
@@ -709,7 +743,7 @@ export function apply(ctx, config = {}) {
       if (input.companionId !== undefined && input.companionId !== null && String(input.companionId).trim() !== "") companionId = normalizeCompanionId(input.companionId);
       else companionId = await core.resolveCompanionForTool(exec, null);
       const fallbackCwd = exec && exec.agent && exec.agent.session && exec.agent.session.header && typeof exec.agent.session.header.cwd === "string" ? exec.agent.session.header.cwd : undefined;
-      const result = await core.createTask({ ...(companionId ? { companionId } : {}), task, title: input.title, preset: input.preset, cwd: input.cwd, fallbackCwd, source: "agent" });
+      const result = await core.createTask({ ...(companionId ? { companionId } : {}), task, title: input.title, fallbackCwd, source: "agent" });
       return "Started task session " + result.sessionId + " (preset " + result.preset + (result.title ? ", title " + JSON.stringify(result.title) : "") + (result.companionId ? ", companion " + result.companionId : "") + "). It runs independently in the session list. Tell the user the session id; do not claim the task is finished.";
     },
   }), "dsh-companion: companion_start_task tool");

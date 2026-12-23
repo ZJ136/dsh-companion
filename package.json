@@ -20,11 +20,13 @@
     "README.md",
     "CHANGELOG.md",
     "PRIVACY.md",
-    "LICENSE"
+    "LICENSE",
+    "scripts"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "node --check index.js"
+    "check": "node --check index.js",
+    "bench": "node scripts/benchmark.mjs"
   },
   "engines": {
     "dsh": "^0.3.0-rc.4"
