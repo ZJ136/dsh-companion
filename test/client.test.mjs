@@ -50,9 +50,20 @@ test("client bundle registers the companion dock and provides zh/en dictionaries
   assert.equal(typeof registeredSlot.component, "function");
 
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(pkg.version, "0.2.2");
+  assert.equal(pkg.version, "0.3.0");
   assert.equal(pkg.exports["./client"], "./client.js");
   assert.equal(pkg.dsh.client.platform, "web");
   assert.equal(pkg.dsh.client.immediately, true);
   assert.ok(pkg.files.includes("client.js"));
+
+  // UX regression guards: explicit whisper reply arming, focus-handled modal, proper tabs, IME-safe Enter, saved session visibility.
+  const source = await readFile(new URL("../client.js", import.meta.url), "utf8");
+  assert.match(source, /isComposing/);
+  assert.match(source, /setAttribute\('inert'/);
+  assert.match(source, /role: 'tabpanel'/);
+  assert.match(source, /aria-controls/);
+  assert.match(source, /savedSessions/);
+  assert.equal(source.includes("setReplyDismissedId"), false);
+  assert.equal(registeredLocale.dict.zh["chat.whisperNoteDisabled"].includes("普通聊天"), true);
+  assert.equal(typeof registeredLocale.dict.en["chat.whisperNoteDisabled"], "string");
 });

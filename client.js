@@ -39,6 +39,9 @@ window.__ModuleLoader__.load({
         'profile.whisperMaxChars': '字数上限',
         'profile.whisperMinInterval': '最短间隔（秒）',
         'profile.whisperMinIntervalHelp': '两次碎碎念之间的最短间隔；0 表示不限制。',
+        'profile.whisperMemory': '让碎碎念可以被回应成关系回忆',
+        'profile.whisperWindow': '回应有效时间（分钟）',
+        'profile.whisperMemoryHelp': '有效时间内主人回复，会把这段互动保存为关系回忆；提到的偏好或约定会先进入回忆册候选。梦话不会升级。',
         'profile.save': '保存',
         'profile.saving': '保存中…',
         'profile.saved': '已保存。',
@@ -57,7 +60,32 @@ window.__ModuleLoader__.load({
         'chat.sending': '正在等待回复…',
         'chat.whisper': '碎碎念',
         'chat.whispering': '正在想…',
-        'chat.whisperNote': '碎碎念不会调用工具，也不会写入记忆。',
+        'chat.whisperNote': '碎碎念会出现在对话里；有效时间内回应后会保存关系回忆，长期事实先进入回忆册候选。',
+        'chat.whisperNoteDisabled': '碎碎念会出现在对话里；这个伴侣已关闭碎碎念记忆，回应只会是普通聊天。',
+        'chat.sessionCurrent': '当前绑定',
+        'chat.sessionArchived': '历史会话',
+        'chat.whisperCreated': '刚刚小声说了一句，已经放进对话里。',
+        'chat.whisperAwaiting': '等你回应',
+        'chat.whisperAwaitingUntil': '等你回应 · {time} 前有效',
+        'chat.whisperAnswered': '已回应 · 已留成一段回忆',
+        'chat.whisperReplied': '已回应',
+        'chat.whisperExpired': '已经飘散，只留在对话里',
+        'chat.whisperDream': '梦话 · 不进入长期记忆',
+        'chat.whisperArchived': '留作碎碎念记录',
+        'chat.replyingTo': '正在回应它的碎碎念：“{text}”',
+        'chat.cancelReply': '改为普通聊天',
+        'chat.replyWhisper': '回这一句',
+        'chat.replyTag': '你 · 回应碎碎念',
+        'chat.legacyNote': '较早的记录来自旧桌宠存档，只读展示；新的对话统一保存在伴侣会话。',
+        'chat.loadOlder': '加载更早的记录',
+        'chat.loadingOlder': '正在加载更早记录…',
+        'chat.binding': '当前绑定会话：{session}',
+        'chat.noBinding': '还没有绑定会话；发送第一条消息后会创建。',
+        'chat.savedSessions': '包含 {count} 段已保存会话',
+        'chat.tasks': '托付出去的任务',
+        'chat.taskPreset': '{preset} · {time}',
+        'chat.imageAlt': '对话图片 {index}',
+        'chat.transcriptWarning': '部分会话暂时无法读取，已显示其余记录。',
         'chat.whisperDisabled': '这个伴侣没有开启碎碎念。',
         'chat.whisperThrottled': '刚刚已经说过一句碎碎念了，约 {seconds} 秒后再试。',
         'chat.noCompanion': '先创建一个伴侣再开始对话。',
@@ -104,6 +132,9 @@ window.__ModuleLoader__.load({
         'profile.whisperMaxChars': 'Character limit',
         'profile.whisperMinInterval': 'Minimum interval (seconds)',
         'profile.whisperMinIntervalHelp': 'Minimum gap between whispers; 0 disables the cooldown.',
+        'profile.whisperMemory': 'Let answers to whispers become relationship memories',
+        'profile.whisperWindow': 'Reply window (minutes)',
+        'profile.whisperMemoryHelp': 'A reply inside the window saves the exchange as a relationship memory. Mentioned preferences or promises start as Memory Book candidates. Dream talk is never promoted.',
         'profile.save': 'Save',
         'profile.saving': 'Saving…',
         'profile.saved': 'Saved.',
@@ -122,7 +153,32 @@ window.__ModuleLoader__.load({
         'chat.sending': 'Waiting for a reply…',
         'chat.whisper': 'Whisper',
         'chat.whispering': 'Thinking…',
-        'chat.whisperNote': 'Whispers cannot use tools and do not write memories.',
+        'chat.whisperNote': 'Whispers appear in chat. A reply inside the window becomes a relationship memory; durable facts start as Memory Book candidates.',
+        'chat.whisperNoteDisabled': 'Whispers appear in chat. Whisper memory is off for this companion, so replies remain ordinary chat.',
+        'chat.sessionCurrent': 'Current binding',
+        'chat.sessionArchived': 'Saved conversation',
+        'chat.whisperCreated': 'A quiet thought was just added to the conversation.',
+        'chat.whisperAwaiting': 'Waiting for your reply',
+        'chat.whisperAwaitingUntil': 'Waiting for your reply · valid until {time}',
+        'chat.whisperAnswered': 'Answered · saved as a memory of the moment',
+        'chat.whisperReplied': 'Answered',
+        'chat.whisperExpired': 'Faded · kept only as conversation history',
+        'chat.whisperDream': 'Dream talk · never becomes long-term memory',
+        'chat.whisperArchived': 'Kept as a whisper record',
+        'chat.replyingTo': 'Replying to its whisper: “{text}”',
+        'chat.cancelReply': 'Just chat instead',
+        'chat.replyWhisper': 'Reply to this',
+        'chat.replyTag': 'You · replying to a whisper',
+        'chat.legacyNote': 'Older entries are read-only history from the former pet archive; new conversation is stored in the companion session.',
+        'chat.loadOlder': 'Load earlier records',
+        'chat.loadingOlder': 'Loading earlier records…',
+        'chat.binding': 'Bound session: {session}',
+        'chat.noBinding': 'No bound session yet. The first message will create one.',
+        'chat.savedSessions': '{count} saved session(s) included',
+        'chat.tasks': 'Delegated tasks',
+        'chat.taskPreset': '{preset} · {time}',
+        'chat.imageAlt': 'Conversation image {index}',
+        'chat.transcriptWarning': 'Some sessions could not be read; the rest of the record is shown.',
         'chat.whisperDisabled': 'Whispers are disabled for this companion.',
         'chat.whisperThrottled': 'A whisper was just generated; try again in about {seconds} seconds.',
         'chat.noCompanion': 'Create a companion before chatting.',
@@ -141,7 +197,7 @@ window.__ModuleLoader__.load({
     };
 
     const STYLES = [
-      '.dsh-companion-trigger { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; line-height: 22px; cursor: pointer; white-space: nowrap; }',
+      '.dsh-companion-trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; line-height: 24px; cursor: pointer; white-space: nowrap; }',
       '.dsh-companion-trigger:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }',
       '.dsh-companion-trigger-icon { width: 14px; height: 14px; flex: none; display: block; }',
       '.dsh-companion-overlay { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, .24)); }',
@@ -150,7 +206,7 @@ window.__ModuleLoader__.load({
       '.dsh-companion-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }',
       '.dsh-companion-title { margin: 0; font-size: 16px; line-height: 22px; font-weight: 600; }',
       '.dsh-companion-sub { margin: 2px 0 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }',
-      '.dsh-companion-close { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }',
+      '.dsh-companion-close { flex: none; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }',
       '.dsh-companion-close:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }',
       '.dsh-companion-tabs { display: flex; gap: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--dsw-alias-border-l2); }',
       '.dsh-companion-tab { appearance: none; border: 0; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); padding: 6px 10px; font: inherit; font-size: 12px; line-height: 18px; cursor: pointer; }',
@@ -193,15 +249,30 @@ window.__ModuleLoader__.load({
       '.dsh-companion-message.is-whisper { align-self: flex-start; border-style: dashed; color: var(--dsw-alias-label-secondary); font-style: italic; }',
       '.dsh-companion-message.is-error { align-self: flex-start; border-color: var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); }',
       '.dsh-companion-message-role { display: block; margin-bottom: 2px; color: var(--dsw-alias-label-secondary); font-size: 10px; line-height: 14px; font-style: normal; }',
+      '.dsh-companion-message.is-whisper.is-awaiting { border-color: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }',
+      '.dsh-companion-message.is-whisper.is-expired, .dsh-companion-message.is-whisper.is-archived { opacity: .68; }',
+      '.dsh-companion-whisper-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 11px; line-height: 16px; font-style: normal; }',
+      '.dsh-companion-message-images { display: flex; flex-wrap: wrap; gap: 6px; }',
+      '.dsh-companion-message-image { display: block; max-width: min(100%, 320px); max-height: 260px; margin-top: 6px; border-radius: 8px; object-fit: contain; cursor: zoom-in; }',
+      '.dsh-companion-link-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; min-height: 24px; min-width: 24px; padding: 0 4px; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 11px; line-height: 16px; text-decoration: underline; cursor: pointer; }',
+      '.dsh-companion-link-btn:hover, .dsh-companion-link-btn:focus-visible { color: var(--dsw-alias-label-primary); }',
+      '.dsh-companion-reply-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border: 1px dashed var(--dsw-alias-border-l3); border-radius: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }',
+      '.dsh-companion-reply-chip > span { min-width: 0; overflow-wrap: anywhere; }',
+      '.dsh-companion-tasks { border-top: 1px solid var(--dsw-alias-border-l2); padding-top: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }',
+      '.dsh-companion-tasks summary { cursor: pointer; }',
+      '.dsh-companion-task { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; color: var(--dsw-alias-label-primary); }',
+      '.dsh-companion-task small { color: var(--dsw-alias-label-secondary); white-space: nowrap; }',
+      '.dsh-companion-message.is-pending { opacity: .62; }',
       '.dsh-companion-chat-form { display: flex; gap: 8px; align-items: flex-end; }',
       '.dsh-companion-chat-form .dsh-companion-textarea { flex: 1; min-height: 42px; max-height: 140px; resize: vertical; }',
       '.dsh-companion-chat-button { flex: none; display: flex; gap: 6px; align-items: center; }',
       '.dsh-companion-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }',
+      '.dsh-companion-trigger:focus-visible, .dsh-companion-close:focus-visible, .dsh-companion-tab:focus-visible, .dsh-companion-btn:focus-visible, .dsh-companion-link-btn:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }',
       '@media (max-width: 700px) { .dsh-companion-overlay { padding: 0; } .dsh-companion-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; padding: 12px; gap: 10px; } .dsh-companion-body { grid-template-columns: 1fr; } .dsh-companion-list { max-height: 132px; border-right: 0; border-bottom: 1px solid var(--dsw-alias-border-l2); padding: 0 0 8px; } .dsh-companion-field-row { grid-template-columns: 1fr; } }',
     ].join('\n');
 
     function emptyForm() {
-      return { id: '', name: '', description: '', persona: '', instructions: '', taskPreset: 'standard', cwd: '', whisper: { enabled: true, prompt: '', maxChars: 120, minIntervalSec: 60 } };
+      return { id: '', name: '', description: '', persona: '', instructions: '', taskPreset: 'standard', cwd: '', whisper: { enabled: true, prompt: '', maxChars: 120, minIntervalSec: 60, memoryEnabled: true, replyWindowMin: 15 } };
     }
 
     function formFromCompanion(c) {
@@ -215,7 +286,7 @@ window.__ModuleLoader__.load({
         instructions: c.instructions || '',
         taskPreset: c.taskPreset || 'standard',
         cwd: c.cwd || '',
-        whisper: { enabled: w.enabled === true, prompt: w.prompt || '', maxChars: Number.isFinite(w.maxChars) ? w.maxChars : 120, minIntervalSec: Math.max(0, Math.round(interval / 1000)) },
+        whisper: { enabled: w.enabled === true, prompt: w.prompt || '', maxChars: Number.isFinite(w.maxChars) ? w.maxChars : 120, minIntervalSec: Math.max(0, Math.round(interval / 1000)), memoryEnabled: w.memoryEnabled !== false, replyWindowMin: Math.max(1, Math.min(120, Math.round((Number.isFinite(w.replyWindowMs) ? w.replyWindowMs : 900000) / 60000))) },
       };
     }
 
@@ -223,6 +294,7 @@ window.__ModuleLoader__.load({
       const whisper = form.whisper || {};
       const chars = Number(whisper.maxChars);
       const seconds = Number(whisper.minIntervalSec);
+      const minutes = Number(whisper.replyWindowMin);
       const payload = {
         name: form.name,
         description: form.description,
@@ -235,6 +307,8 @@ window.__ModuleLoader__.load({
           prompt: whisper.prompt,
           maxChars: Number.isFinite(chars) ? chars : 120,
           minIntervalMs: Number.isFinite(seconds) ? Math.max(0, seconds) * 1000 : 60000,
+          memoryEnabled: whisper.memoryEnabled !== false,
+          replyWindowMs: Number.isFinite(minutes) ? Math.max(1, Math.min(120, minutes)) * 60000 : 900000,
         },
       };
       if (creating) {
@@ -249,6 +323,11 @@ window.__ModuleLoader__.load({
     function routeUrl() {
       try { return new URL('dsh-companion', document.baseURI).toString(); }
       catch { return '/dsh-companion'; }
+    }
+
+    function attachmentUrl(id) {
+      try { return new URL('dsh-companion/attachment?id=' + encodeURIComponent(id), document.baseURI).toString(); }
+      catch { return 'dsh-companion/attachment?id=' + encodeURIComponent(id); }
     }
 
     async function postCompanion(payload, signal) {
@@ -280,7 +359,21 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState('');
       const [notice, setNotice] = useState('');
       const [chatText, setChatText] = useState('');
-      const [transcripts, setTranscripts] = useState({});
+      const [transcript, setTranscript] = useState([]);
+      const [olderCursor, setOlderCursor] = useState(null);
+      const [hasOlder, setHasOlder] = useState(false);
+      const [tasks, setTasks] = useState([]);
+      const [conversation, setConversation] = useState(null);
+      const [legacyCount, setLegacyCount] = useState(0);
+      const [transcriptWarnings, setTranscriptWarnings] = useState([]);
+      const [transcriptLoading, setTranscriptLoading] = useState(false);
+      const [replyToId, setReplyToId] = useState(null);
+      const [pendingText, setPendingText] = useState('');
+      const [savedSessions, setSavedSessions] = useState([]);
+      const transcriptRequestRef = useRef(0);
+      const transcriptForRef = useRef(null);
+      const triggerRef = useRef(null);
+      const dialogRef = useRef(null);
       const [pendingDelete, setPendingDelete] = useState(false);
       const [isNew, setIsNew] = useState(false);
       const titleId = 'dsh-companion-title-' + String(useId()).replace(/[^a-zA-Z0-9_-]/g, '');
@@ -307,6 +400,18 @@ window.__ModuleLoader__.load({
         setForm(found ? formFromCompanion(found) : emptyForm());
         setPendingDelete(false);
         setIsNew(false);
+        transcriptRequestRef.current += 1;
+        transcriptForRef.current = null;
+        setTranscript([]);
+        setOlderCursor(null);
+        setHasOlder(false);
+        setTasks([]);
+        setConversation(null);
+        setLegacyCount(0);
+        setTranscriptWarnings([]);
+        setReplyToId(null);
+        setPendingText('');
+        setSavedSessions([]);
       }
       async function load() {
         setLoading(true);
@@ -323,14 +428,80 @@ window.__ModuleLoader__.load({
           setLoading(false);
         }
       }
+      async function loadTranscript(companionId, options = {}) {
+        const id = companionId || selectedId;
+        if (!id) return false;
+        const requestId = transcriptRequestRef.current + 1;
+        transcriptRequestRef.current = requestId;
+        transcriptForRef.current = id;
+        setTranscriptLoading(true);
+        try {
+          const payload = { action: 'getTranscript', companionId: id, limit: Number.isFinite(options.limit) ? options.limit : 120 };
+          if (Number.isFinite(options.before)) payload.before = options.before;
+          const data = await postCompanion(payload);
+          if (transcriptRequestRef.current !== requestId) return false;
+          const incoming = Array.isArray(data.messages) ? data.messages : [];
+          if (options.prepend) {
+            setTranscript((previous) => {
+              const known = new Set(incoming.map((item) => item.id));
+              return incoming.concat(previous.filter((item) => !known.has(item.id)));
+            });
+          } else setTranscript(incoming);
+          setOlderCursor(Number.isFinite(data.olderCursor) ? data.olderCursor : null);
+          setHasOlder(data.hasMore === true);
+          setConversation(data.conversation || null);
+          setLegacyCount(data.sources && Number.isFinite(data.sources.legacy) ? data.sources.legacy : 0);
+          setTranscriptWarnings(Array.isArray(data.warnings) ? data.warnings : []);
+          setSavedSessions(Array.isArray(data.sessions) ? data.sessions : []);
+          return true;
+        } catch (err) {
+          if (transcriptRequestRef.current === requestId) showError('genericError', err);
+          return false;
+        } finally {
+          if (transcriptRequestRef.current === requestId) setTranscriptLoading(false);
+        }
+      }
+      async function loadTasks(companionId) {
+        try {
+          const data = await postCompanion({ action: 'listTasks', companionId, limit: 20 });
+          if (transcriptForRef.current === companionId) setTasks(Array.isArray(data.tasks) ? data.tasks : []);
+        } catch (err) { /* transcript remains usable if task metadata cannot be read */ }
+      }
       useEffect(() => {
         if (open) void load();
       }, [open]);
       useEffect(() => {
+        if (!open || tab !== 'chat' || !selectedId) return;
+        void loadTranscript(selectedId);
+        void loadTasks(selectedId);
+      }, [open, tab, selectedId]);
+      useEffect(() => {
         if (!open) return undefined;
-        function onKey(event) { if (event.key === 'Escape') { setOpen(false); } }
+        const previousFocus = document.activeElement;
+        const background = document.getElementById('root');
+        const priorInert = background ? background.getAttribute('inert') : null;
+        const priorAriaHidden = background ? background.getAttribute('aria-hidden') : null;
+        if (background) { background.setAttribute('inert', ''); background.setAttribute('aria-hidden', 'true'); }
+        const focusTimer = setTimeout(() => { if (dialogRef.current) dialogRef.current.focus(); }, 0);
+        function onKey(event) {
+          if (event.key === 'Escape') { event.preventDefault(); setOpen(false); return; }
+          if (event.key !== 'Tab' || !dialogRef.current) return;
+          const focusable = Array.from(dialogRef.current.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])'));
+          if (focusable.length === 0) { event.preventDefault(); dialogRef.current.focus(); return; }
+          const first = focusable[0]; const last = focusable[focusable.length - 1];
+          if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+        }
         document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
+        return () => {
+          clearTimeout(focusTimer);
+          document.removeEventListener('keydown', onKey);
+          if (background) {
+            if (priorInert === null) background.removeAttribute('inert'); else background.setAttribute('inert', priorInert);
+            if (priorAriaHidden === null) background.removeAttribute('aria-hidden'); else background.setAttribute('aria-hidden', priorAriaHidden);
+          }
+          if (previousFocus && typeof previousFocus.focus === 'function' && document.contains(previousFocus)) previousFocus.focus();
+        };
       }, [open]);
 
       function updateField(key, value) { setForm((previous) => ({ ...previous, [key]: value })); }
@@ -369,33 +540,34 @@ window.__ModuleLoader__.load({
           await postCompanion({ action: 'removeCompanion', id: selectedId });
           const remaining = companions.filter((item) => item.id !== selectedId);
           setCompanions(remaining);
-          setTranscripts((previous) => { const next = { ...previous }; delete next[selectedId]; return next; });
           choose(remaining[0] ? remaining[0].id : null, remaining);
           say('');
         } catch (err) { showError('genericError', err); }
         finally { setBusy(''); }
       }
-      function pushTranscript(companionId, message) {
-        setTranscripts((previous) => ({ ...previous, [companionId]: (previous[companionId] || []).concat(message) }));
-      }
       async function sendChat() {
         const text = chatText.trim();
         if (!selectedId || !text || busy) return;
         const companionId = selectedId;
+        const replyTarget = replyToId;
         setChatText('');
+        setPendingText(text);
         setBusy('chat');
         clearMessages();
-        pushTranscript(companionId, { role: 'user', text, ts: Date.now() });
         try {
-          const data = await postCompanion({ action: 'chatAndWait', companionId, text, timeoutMs: 120000 });
-          let reply = typeof data.reply === 'string' ? data.reply.trim() : '';
-          if (!reply) reply = data.timedOut ? t('chat.timeout') : t('chat.noReply');
-          pushTranscript(companionId, { role: 'assistant', text: reply, ts: Date.now(), sessionId: data.sessionId || '', timedOut: data.timedOut === true });
-          if (data.sessionId) say(t('chat.session', { session: data.sessionId }));
+          const data = await postCompanion({ action: 'chatAndWait', companionId, text, timeoutMs: 120000, replyToWhisperId: replyTarget || null });
+          setReplyToId(null);
+          setPendingText('');
+          const ok = await loadTranscript(companionId, { limit: 500 });
+          if (ok) {
+            if (data.timedOut) say(t('chat.timeout'));
+            else if (!(typeof data.reply === 'string' && data.reply.trim())) say(t('chat.noReply'));
+            else if (data.sessionId) say(t('chat.session', { session: data.sessionId }));
+          }
         } catch (err) {
-          const message = err && err.message ? err.message : String(err || '');
-          pushTranscript(companionId, { role: 'error', text: t('chat.error', { error: message }), ts: Date.now() });
-          setError(t('chat.error', { error: message }));
+          setPendingText('');
+          showError('chat.error', err);
+          await loadTranscript(companionId, { limit: 500 });
         } finally { setBusy(''); }
       }
       async function whisper() {
@@ -410,8 +582,8 @@ window.__ModuleLoader__.load({
             else say(t('chat.whisperDisabled'));
             return;
           }
-          pushTranscript(companionId, { role: 'whisper', text: data.text, ts: Date.now() });
-          say(t('chat.whisperNote'));
+          const ok = await loadTranscript(companionId, { limit: 500 });
+          if (ok) say(t('chat.whisperCreated'));
         } catch (err) { showError('genericError', err); }
         finally { setBusy(''); }
       }
@@ -421,20 +593,49 @@ window.__ModuleLoader__.load({
         clearMessages();
         try {
           await postCompanion({ action: 'resetConversation', companionId: selectedId });
-          setTranscripts((previous) => ({ ...previous, [selectedId]: [] }));
-          say(t('chat.resetDone'));
+          setReplyToId(null);
+          const ok = await loadTranscript(selectedId, { limit: 500 });
+          if (ok) say(t('chat.resetDone'));
         } catch (err) { showError('genericError', err); }
         finally { setBusy(''); }
       }
+      async function loadOlder() {
+        if (!selectedId || !hasOlder || !Number.isFinite(olderCursor) || transcriptLoading) return;
+        await loadTranscript(selectedId, { before: olderCursor, limit: 120, prepend: true });
+      }
+
+      function onTabKeyDown(event) {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const order = ['profiles', 'chat'];
+        let next = tab;
+        if (event.key === 'Home') next = order[0];
+        else if (event.key === 'End') next = order[order.length - 1];
+        else {
+          const index = order.indexOf(tab);
+          next = order[(index + (event.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length];
+        }
+        setTab(next);
+        const targetId = titleId + '-tab-' + next;
+        setTimeout(() => { const target = document.getElementById(targetId); if (target) target.focus(); }, 0);
+      }
+
+      function onComposerKeyDown(event) {
+        if (event.key !== 'Enter' || event.shiftKey) return;
+        if ((event.nativeEvent && event.nativeEvent.isComposing) || event.keyCode === 229) return;
+        event.preventDefault();
+        void sendChat();
+      }
 
       const selected = companions.find((item) => item.id === selectedId) || null;
-      const messages = selectedId ? (transcripts[selectedId] || []) : [];
+      const messages = selectedId ? transcript : [];
+      const activeReply = replyToId ? transcript.find((item) => item.role === 'whisper' && item.whisper && item.whisper.id === replyToId && item.whisper.status === 'awaiting') : null;
       const chatDisabled = busy !== '' || !selectedId;
       const whisperDisabled = busy !== '' || !selectedId;
       const creating = isNew || !selectedId || !companions.some((item) => item.id === form.id);
 
       const trigger = h('button', {
-        type: 'button', className: 'dsh-companion-trigger', title: t('dock.tooltip'), 'aria-haspopup': 'dialog',
+        ref: triggerRef, type: 'button', className: 'dsh-companion-trigger', title: t('dock.tooltip'), 'aria-haspopup': 'dialog',
         'aria-expanded': open ? 'true' : 'false', onClick: () => setOpen((value) => !value),
       },
         h('svg', { viewBox: '0 0 18 18', width: 14, height: 14, fill: 'none', className: 'dsh-companion-trigger-icon', 'aria-hidden': true },
@@ -480,8 +681,14 @@ window.__ModuleLoader__.load({
                 h('input', { className: 'dsh-companion-input', type: 'number', min: 20, max: 400, value: form.whisper.maxChars, onChange: (event) => updateWhisper('maxChars', Number(event.target.value)) })),
               h('label', { className: 'dsh-companion-field' }, t('profile.whisperMinInterval'),
                 h('input', { className: 'dsh-companion-input', type: 'number', min: 0, max: 86400, value: form.whisper.minIntervalSec, onChange: (event) => updateWhisper('minIntervalSec', Number(event.target.value)) })),
+              h('label', { className: 'dsh-companion-field' }, t('profile.whisperWindow'),
+                h('input', { className: 'dsh-companion-input', type: 'number', min: 1, max: 120, value: form.whisper.replyWindowMin, onChange: (event) => updateWhisper('replyWindowMin', Number(event.target.value)) })),
             ),
             h('p', { className: 'dsh-companion-hint' }, t('profile.whisperMinIntervalHelp')),
+            h('label', { className: 'dsh-companion-hint', style: { display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' } },
+              h('input', { type: 'checkbox', checked: form.whisper.memoryEnabled !== false, onChange: (event) => updateWhisper('memoryEnabled', event.target.checked) }),
+              t('profile.whisperMemory')),
+            h('p', { className: 'dsh-companion-hint' }, t('profile.whisperMemoryHelp')),
           ),
           selected ? h('p', { className: 'dsh-companion-hint' }, t('profile.derived', { preset: selected.presetId, owner: selected.owner })) : null,
           h('div', { className: 'dsh-companion-actions' },
@@ -518,6 +725,45 @@ window.__ModuleLoader__.load({
             ),
           );
 
+      function whisperStatusText(contract) {
+        if (!contract) return '';
+        if (contract.kind === 'sleep-talk') return t('chat.whisperDream');
+        if (contract.status === 'awaiting') {
+          if (Number.isFinite(contract.expiresAt)) {
+            const time = new Date(contract.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            return t('chat.whisperAwaitingUntil', { time });
+          }
+          return t('chat.whisperAwaiting');
+        }
+        if (contract.status === 'answered') return Array.isArray(contract.memoryIds) && contract.memoryIds.length > 0 ? t('chat.whisperAnswered') : t('chat.whisperReplied');
+        if (contract.status === 'expired') return t('chat.whisperExpired');
+        return t('chat.whisperArchived');
+      }
+
+      const transcriptRows = messages.map((message) => {
+        const contract = message.role === 'whisper' ? message.whisper : null;
+        const roleLabel = message.replyToWhisperId
+          ? t('chat.replyTag')
+          : message.role === 'user' ? t('chat.you') : message.role === 'assistant' ? t('chat.companion') : message.role === 'whisper' ? t('chat.whisperLabel') : '';
+        const images = Array.isArray(message.images) ? message.images : [];
+        return h('div', { key: message.id || String(message.ts) + '-' + message.role, className: 'dsh-companion-message is-' + message.role + (contract ? ' is-' + contract.status : '') },
+          h('span', { className: 'dsh-companion-message-role' }, roleLabel),
+          message.text,
+          images.length > 0 ? h('div', { className: 'dsh-companion-message-images' }, images.map((image, index) => h('a', {
+            key: image.attachmentId + '-' + index, href: attachmentUrl(image.attachmentId), target: '_blank', rel: 'noopener noreferrer',
+          }, h('img', { className: 'dsh-companion-message-image', src: attachmentUrl(image.attachmentId), alt: t('chat.imageAlt', { index: index + 1 }), loading: 'lazy' })))) : null,
+          contract ? h('div', { className: 'dsh-companion-whisper-meta' },
+            h('span', null, whisperStatusText(contract)),
+            contract.status === 'awaiting' ? h('button', { type: 'button', className: 'dsh-companion-link-btn', onClick: () => { setReplyToId(contract.id); } }, t('chat.replyWhisper')) : null,
+          ) : null);
+      });
+      const olderButton = hasOlder ? h('button', { type: 'button', className: 'dsh-companion-link-btn', disabled: transcriptLoading, onClick: () => { void loadOlder(); } }, transcriptLoading ? t('chat.loadingOlder') : t('chat.loadOlder')) : null;
+      const sessionList = savedSessions.length > 0 ? h('details', { className: 'dsh-companion-tasks' },
+        h('summary', null, t('chat.savedSessions', { count: savedSessions.length })),
+        savedSessions.slice().reverse().map((session) => h('div', { className: 'dsh-companion-task', key: session.sessionId },
+          h('span', null, (conversation && session.sessionId === conversation.sessionId ? t('chat.sessionCurrent') : t('chat.sessionArchived')) + ' · ' + session.sessionId),
+          h('small', null, Number.isFinite(session.createdAt) ? new Date(session.createdAt).toLocaleDateString() : ''))),
+      ) : null;
       const chatBody = companions.length === 0
         ? h('div', { className: 'dsh-companion-empty' },
             h('p', { className: 'dsh-companion-empty-title' }, t('empty.title')),
@@ -534,31 +780,45 @@ window.__ModuleLoader__.load({
                 h('button', { type: 'button', className: 'dsh-companion-btn', disabled: !selectedId || busy !== '', onClick: () => { void whisper(); } }, busy === 'whisper' ? t('chat.whispering') : t('chat.whisper')),
                 h('button', { type: 'button', className: 'dsh-companion-btn', disabled: !selectedId || busy !== '', onClick: () => { void resetChat(); } }, t('chat.reset')),
               )),
+            h('p', { className: 'dsh-companion-hint' }, conversation ? t('chat.binding', { session: conversation.sessionId }) : t('chat.noBinding')),
+            sessionList,
             h('p', { className: 'dsh-companion-hint' }, t('chat.note')),
+            legacyCount > 0 ? h('p', { className: 'dsh-companion-hint' }, t('chat.legacyNote')) : null,
+            transcriptWarnings.length > 0 ? h('p', { className: 'dsh-companion-hint' }, t('chat.transcriptWarning')) : null,
             h('div', { className: 'dsh-companion-messages', role: 'log', 'aria-live': 'polite' },
-              messages.length === 0 ? h('p', { className: 'dsh-companion-status' }, t('chat.empty')) : messages.map((message, index) => h('div', {
-                key: String(index) + '-' + message.ts, className: 'dsh-companion-message is-' + message.role,
-              }, h('span', { className: 'dsh-companion-message-role' }, message.role === 'user' ? t('chat.you') : message.role === 'assistant' ? t('chat.companion') : message.role === 'whisper' ? t('chat.whisperLabel') : ''), message.text)),
+              olderButton,
+              messages.length === 0 && !transcriptLoading ? h('p', { className: 'dsh-companion-status' }, t('chat.empty')) : transcriptRows,
+              pendingText ? h('div', { className: 'dsh-companion-message is-user is-pending' }, h('span', { className: 'dsh-companion-message-role' }, t('chat.you')), pendingText) : null,
               busy === 'chat' ? h('p', { className: 'dsh-companion-status' }, t('chat.waiting')) : null,
             ),
+            tasks.length > 0 ? h('details', { className: 'dsh-companion-tasks' },
+              h('summary', null, t('chat.tasks') + ' (' + tasks.length + ')'),
+              tasks.map((task) => h('div', { className: 'dsh-companion-task', key: task.sessionId },
+                h('span', null, task.title || task.sessionId),
+                h('small', null, t('chat.taskPreset', { preset: task.preset || 'standard', time: new Date(task.createdAt).toLocaleDateString() })))),
+            ) : null,
+            activeReply ? h('div', { className: 'dsh-companion-reply-chip' },
+              h('span', null, t('chat.replyingTo', { text: activeReply.text })),
+              h('button', { type: 'button', className: 'dsh-companion-link-btn', onClick: () => { setReplyToId(null); } }, t('chat.cancelReply')),
+            ) : null,
             h('div', { className: 'dsh-companion-chat-form' },
-              h('textarea', { className: 'dsh-companion-textarea', rows: 2, value: chatText, placeholder: t('chat.placeholder'), disabled: !selectedId || busy === 'chat', onChange: (event) => setChatText(event.target.value), onKeyDown: (event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendChat(); } } }),
+              h('textarea', { className: 'dsh-companion-textarea', rows: 2, value: chatText, placeholder: t('chat.placeholder'), disabled: !selectedId || busy === 'chat', onChange: (event) => setChatText(event.target.value), onKeyDown: onComposerKeyDown }),
               h('div', { className: 'dsh-companion-chat-button' },
                 h('button', { type: 'button', className: 'dsh-companion-btn is-primary', disabled: chatDisabled || chatText.trim() === '', onClick: () => { void sendChat(); } }, busy === 'chat' ? t('chat.sending') : t('chat.send')))),
           );
 
       const dialog = open && typeof document !== 'undefined' ? ReactDOM.createPortal(
         h('div', { className: 'dsh-companion-overlay', onMouseDown: (event) => { if (event.target === event.currentTarget) setOpen(false); } },
-          h('section', { className: 'dsh-companion-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabIndex: -1 },
+          h('section', { ref: dialogRef, className: 'dsh-companion-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabIndex: -1 },
             h('div', { className: 'dsh-companion-head' },
               h('div', null, h('h2', { id: titleId, className: 'dsh-companion-title' }, t('panel.title')), h('p', { className: 'dsh-companion-sub' }, t('panel.subtitle'))),
               h('button', { type: 'button', className: 'dsh-companion-close', 'aria-label': t('close'), onClick: () => setOpen(false) }, '×')),
-            h('div', { className: 'dsh-companion-tabs', role: 'tablist', 'aria-label': t('tabs.label') },
-              h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'profiles' ? 'true' : 'false', className: 'dsh-companion-tab' + (tab === 'profiles' ? ' is-active' : ''), onClick: () => setTab('profiles') }, t('tabs.profiles')),
-              h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'chat' ? 'true' : 'false', className: 'dsh-companion-tab' + (tab === 'chat' ? ' is-active' : ''), onClick: () => setTab('chat') }, t('tabs.chat'))),
+            h('div', { className: 'dsh-companion-tabs', role: 'tablist', 'aria-label': t('tabs.label'), onKeyDown: onTabKeyDown },
+              h('button', { type: 'button', id: titleId + '-tab-profiles', role: 'tab', 'aria-controls': titleId + '-panel-profiles', 'aria-selected': tab === 'profiles' ? 'true' : 'false', tabIndex: tab === 'profiles' ? 0 : -1, className: 'dsh-companion-tab' + (tab === 'profiles' ? ' is-active' : ''), onClick: () => setTab('profiles') }, t('tabs.profiles')),
+              h('button', { type: 'button', id: titleId + '-tab-chat', role: 'tab', 'aria-controls': titleId + '-panel-chat', 'aria-selected': tab === 'chat' ? 'true' : 'false', tabIndex: tab === 'chat' ? 0 : -1, className: 'dsh-companion-tab' + (tab === 'chat' ? ' is-active' : ''), onClick: () => setTab('chat') }, t('tabs.chat'))),
             commonError, commonNotice,
-            loading ? h('p', { className: 'dsh-companion-status' }, t('loading')) : h('div', { className: 'dsh-companion-body' + (tab === 'chat' ? ' is-chat' : '') }, tab === 'profiles' ? profilesBody : chatBody),
-            h('p', { className: 'dsh-companion-hint' }, t('chat.whisperNote')),
+            loading ? h('p', { className: 'dsh-companion-status' }, t('loading')) : h('div', { className: 'dsh-companion-body' + (tab === 'chat' ? ' is-chat' : ''), id: titleId + '-panel-' + tab, role: 'tabpanel', 'aria-labelledby': titleId + '-tab-' + tab }, tab === 'profiles' ? profilesBody : chatBody),
+            h('p', { className: 'dsh-companion-hint' }, t(selected && selected.whisper && selected.whisper.memoryEnabled === false ? 'chat.whisperNoteDisabled' : 'chat.whisperNote')),
           ),
         ), document.body) : null;
 

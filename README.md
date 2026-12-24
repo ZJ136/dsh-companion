@@ -1,12 +1,12 @@
 # dsh-companion
 
-Companion plugin for DeepSeek Harness: local persona profiles, a visible chat/profile panel, DSH session chat, task-session dispatch, and a read-only whisper generator. The Host layer stays reusable by a dsh-pet fork or another client through `ctx.companion` and the HTTP port.
+Companion plugin for DeepSeek Harness: local persona profiles, persistent companion chat, image input, task dispatch, and whispers that can become memories when the owner answers them. The Host layer is shared by the bundled panel and the dsh-pet fork through `ctx.companion`.
 
-Version 0.2.2 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
+Version 0.3.0 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
 
 ## What is in this MVP
 
-- Visible Client UI: a **伴侣** button in the conversation composer dock opens a panel with **伴侣档案** and **对话** tabs. It can create/edit/delete profiles and chat or generate a whisper without leaving the page. See “Client UI” below.
+- Visible Client UI: a **伴侣** button in the conversation composer dock opens a panel with **伴侣档案** and **对话** tabs. The chat tab reads the real DSH session history (not a React-only transcript), includes earlier pet-local records as read-only history, renders images and whispers, pages older records, and lists delegated tasks separately.
 - Companion profiles stored locally (`$DSH_HOME/companion/companions.json` by default)
   - id, name, description, persona, instructions, task preset, optional cwd, whisper settings
 - A dynamic DSH agent preset per companion: `companion-<id>`
@@ -15,15 +15,19 @@ Version 0.2.2 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1.
   - Memory Book affect owner becomes `persona:companion-<id>`; factual memories stay shared
 - Chat orchestration
   - `chat` opens or reuses the companion conversation session and queues the prompt
+  - image chat accepts validated persisted DSH attachment references and sends real image blocks when the session model supports images; a text-only model still receives the one companion-routed turn with an explicit note that it cannot see the picture, while the image remains attached to the visible transcript
+  - earlier sessions are archived across reset/preset changes and stay visible in the companion transcript
   - `chatAndWait` also waits for quiescence and returns the newest assistant text
 - Task dispatch
   - `createTask` creates a new top-level DSH session with a chosen task preset and prompt
   - `companion_start_task` exposes the same operation to the agent using the companion's configured task preset/cwd (or the calling session cwd fallback); the model cannot choose a preset or cwd
 - Agent-visible task dispatch is permission-scoped: model-selected preset/cwd parameters were removed during the security review.
 - `companion_manage` is an administrative Host tool for setup/integration checks; it is not included in the companion chat allowlist.
-- Whisper generation
+- Whisper generation and memory lifecycle
   - a small one-shot `ctx.llm.stream` call with a persona/whisper prompt
-  - no tools are offered to this call; no automatic memory write
+  - no tools are offered to this call; generation alone never writes a long-term fact
+  - successful whispers are recorded and shown in chat; regular/manual whispers wait for a reply for a configurable window (default 15 minutes), while dream talk is marked non-promotable. In the companion panel the owner explicitly chooses “回这一句” before a message is treated as that reply
+  - a timely owner reply binds to the whisper, saves an active pet-scoped relationship event in Memory Book, and conservatively extracts durable preference/fact candidates only from the owner’s words; explicit “记住/remember” replies become active notes
   - optional explicit model or DSH default model; character limit and in-memory throttle
   - optional `instruction` for callers that need a different short prompt (for example dsh-pet sleep talk); context stays bounded and is explicitly background
 - External ports
@@ -33,7 +37,7 @@ Version 0.2.2 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1.
 
 ## Not included yet
 
-This package is not a dsh-pet fork and does not yet take over dsh-pet chat or whisper. Its own in-DSH panel is a compact profile/chat surface, not a desktop-pet shell. dsh-pet 0.4.14 exposes balance/voice/speech/memory providers through `petApi7340`; its memory provider has a `generate` hook, but `ChatGenerateInput` lacks `petId`, and whisper/梦话 have no public generation hook. A small fork or upstream hook is still needed for the end-to-end adapter. A source clone is prepared at `dsh-pet-companion-fork/`; see `docs/DSH_PET_FORK.md` for the boundary.
+This package is not itself a dsh-pet fork. The companion-enabled fork at `../dsh-pet-companion-fork/dsh-pet` (version `0.4.14-companion.4`) now routes text chat, image chat, manual/periodic whispers and sleep talk through this service. With a matching companion profile there is no native-model fallback. The older upstream boundary notes in `docs/DSH_PET_FORK.md` describe the initial `.1` bridge; the current `.4` behavior is recorded in the fork’s `COMPANION-ADAPTER.md`.
 
 ## Client UI
 
@@ -109,13 +113,14 @@ node --check index.js
 node --test "test/*.test.mjs"
 ```
 
-Fourteen tests cover profile validation/persistence, dynamic persona presets, chat session reuse and concurrent-chat serialization, task dispatch and the agent-tool privilege boundary, chatAndWait/timeout behavior, whisper model selection/clipping/throttling/serialization and custom-instruction prompts, HTTP content-type/method guards, cwd fallback, and the Client module slot/locale registration.
+Twenty-three tests cover profile validation/persistence, dynamic persona presets, chat session reuse and concurrent-chat serialization, task dispatch and the agent-tool privilege boundary, chatAndWait/timeout behavior, whisper model selection/clipping/throttling/serialization and custom-instruction prompts, HTTP content-type/method guards, cwd fallback, and the Client module slot/locale registration.
 
 `npm run bench` runs a synthetic in-process microbenchmark (fake session controller; no model network calls). On the baseline machine with 40 companions: listCompanions ~0.12 ms/op, getCompanion ~0.003 ms/op, warm chat ~0.004 ms/op, saveCompanion (JSON write) ~1.8 ms/op, createTask (new session + JSON write) ~1.9 ms/op. These are local indicative numbers, not end-to-end model latency.
 
 ## Files
 
 - `index.js` — Host plugin: store, dynamic presets, chat/task/whisper services, `companion_start_task`, HTTP route.
+- `companion-transcript.js` — pure helpers for DSH transcript projection, legacy pet history, whisper/reply memory candidates and relationship memory text.
 - `client.js` — Client plugin: composer-dock **伴侣** button, profile editor, chat and whisper panel.
 - `docs/API.md` — stable v1 external contract.
 - `docs/DETAIL.md` — plugin manager detail page.

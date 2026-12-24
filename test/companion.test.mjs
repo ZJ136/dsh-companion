@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { apply, createCompanionCore, extractLatestAssistantText, COMPANION_CHAT_TOOLS, COMPANION_TASK_TOOL, API_VERSION, ROUTE } from "../index.js";
+import { extractSessionTranscript, extractLegacyPetMessages, mergeTranscriptMessages, whisperReplyPrompt, extractWhisperReplyCandidates, extractExplicitWhisperReplyMemory } from "../companion-transcript.js";
 
 function assistantRecord(seq, text) {
   return { type: "event", event: { type: "assistant/message", seq, data: { message: { role: "assistant", content: [{ type: "text", text }] } } } };
@@ -70,6 +71,9 @@ function makeHarness(options = {}) {
     agentPresets: options.agentPresets || fakeAgentPresets(),
     llm: options.llm || fakeLlm("今天的风很适合发呆。"),
     agentDefaultModel: options.agentDefaultModel || { currentSelection() { return { provider: "test-provider", model: "test-model", reasoningEffort: "low" }; } },
+    ...(options.memoryBook ? { memoryBook: options.memoryBook } : {}),
+    ...(options.sessionQuery ? { sessionQuery: options.sessionQuery } : {}),
+    ...(options.attachments ? { attachments: options.attachments } : {}),
   };
   const tools = new Map();
   const routes = [];
@@ -89,7 +93,9 @@ function makeHarness(options = {}) {
 async function setup(t, harnessOptions = {}, config = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "dsh-companion-test-"));
   const harness = makeHarness(harnessOptions);
-  apply(harness.ctx, { storeFile: path.join(dir, "companions.json"), ...config });
+  const finalConfig = { ...config };
+  if (finalConfig.petMemoryFile === "$DIR/dsh-pet/memory.json") finalConfig.petMemoryFile = path.join(dir, "dsh-pet", "memory.json");
+  apply(harness.ctx, { storeFile: path.join(dir, "companions.json"), ...finalConfig });
   const core = harness.ctx.get("companion");
   t.after(async () => { await core.dispose(); for (const dispose of harness.disposers) { try { await dispose(); } catch {} } await fs.rm(dir, { recursive: true, force: true }); });
   return { ...harness, core, dir };
@@ -391,4 +397,230 @@ test("whisper instruction replaces the default prompt for dream talk", async (t)
   assert.match(request.system, /按给出的要求/);
   assert.match(request.messages[0].content[0].text, /梦话/);
   assert.doesNotMatch(request.messages[0].content[0].text, /请说一句此刻的碎碎念/);
+});
+
+const TEST_IMAGE = { attachmentId: "sha256:" + "a".repeat(64), mediaType: "image/png", bytes: 123, width: 10, height: 20 };
+
+function fakeMemoryBook() {
+  let counter = 0;
+  const remembered = [];
+  return {
+    remembered,
+    async remember(input) { remembered.push({ ...input, id: "mem_test_" + (++counter) }); return { entry: { id: "mem_test_" + counter }, created: true }; },
+  };
+}
+
+test("transcript projection keeps real user text/images and assistant text, but hides reminders and tool-only turns", () => {
+  const events = [
+    { type: "user/message", seq: 1, time: 100, data: { source: { kind: "user" }, content: [{ type: "text", text: "看看这张图" }, { type: "image", attachment: TEST_IMAGE }] } },
+    { type: "user/message", seq: 2, time: 101, data: { source: { kind: "latest-reminder" }, content: [{ type: "text", text: "<system-reminder>private</system-reminder>" }] } },
+    { type: "assistant/message", seq: 3, time: 110, data: { message: { content: [{ type: "text", text: "看到了" }, { type: "reasoning", text: "hidden chain" }] } } },
+    { type: "assistant/message", seq: 4, time: 120, data: { message: { content: [{ type: "tool-call", name: "memory_recall" }] } } },
+  ];
+  const messages = extractSessionTranscript("s1", events);
+  assert.equal(messages.length, 2);
+  assert.equal(messages[0].role, "user");
+  assert.equal(messages[0].text, "看看这张图");
+  assert.equal(messages[0].images[0].attachmentId, TEST_IMAGE.attachmentId);
+  assert.equal(messages[1].role, "assistant");
+  assert.equal(messages[1].text, "看到了");
+  assert.doesNotMatch(JSON.stringify(messages), /system-reminder|hidden chain|memory_recall/);
+});
+
+test("legacy projection is bounded by the first canonical session and keeps user images", () => {
+  const memory = { main: { mei: { messages: [
+    { role: "user", content: "旧问题", ts: 10, image: TEST_IMAGE },
+    { role: "assistant", content: "旧回答", ts: 10 },
+    { role: "user", content: "已桥接的新问题", ts: 50 },
+    { role: "assistant", content: "已桥接的新回答", ts: 50 },
+  ] } } };
+  const legacy = extractLegacyPetMessages(memory, "mei", 40);
+  assert.equal(legacy.length, 2);
+  assert.equal(legacy[0].text, "旧问题");
+  assert.equal(legacy[0].images[0].attachmentId, TEST_IMAGE.attachmentId);
+  assert.equal(legacy[1].text, "旧回答");
+  assert.ok(legacy.every((item) => item.source === "legacy"));
+});
+
+test("whisper reply projection replaces the internal context prefix with the owner original words", () => {
+  const prompt = whisperReplyPrompt("今晚有点想你", "我也想你");
+  const canonical = [{ id: "s1:5", role: "user", text: prompt, ts: 500, source: "session" }];
+  const whispers = [{ id: "w1", companionId: "mei", text: "今晚有点想你", status: "answered", createdAt: 100, replyText: "我也想你", replyPrompt: prompt, memoryIds: ["m1"] }];
+  const merged = mergeTranscriptMessages({ companionId: "mei", canonical, whispers, legacy: [] });
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].role, "whisper");
+  assert.equal(merged[1].text, "我也想你");
+  assert.equal(merged[1].replyToWhisperId, "w1");
+  assert.doesNotMatch(merged[1].text, /片刻前说过/);
+  assert.deepEqual(extractWhisperReplyCandidates("我喜欢猫，今晚早点睡"), [{ text: "用户喜欢猫", kind: "preference" }]);
+  assert.deepEqual(extractWhisperReplyCandidates("哈哈"), []);
+  assert.equal(extractExplicitWhisperReplyMemory("记住，我对花生过敏"), "我对花生过敏");
+});
+
+test("getTranscript reads canonical DSH events, archived sessions and labelled legacy pet history", async (t) => {
+  const sq = { events: new Map(), async readSession(id) { const events = this.events.get(id); if (!events) throw new Error("missing session"); return { session: { id }, events }; } };
+  const h = await setup(t, { sessionQuery: sq }, { petMemoryFile: "$DIR/dsh-pet/memory.json" });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "温柔。" });
+  const first = await h.core.chat("mei", "你好");
+  const boundary = (await h.core.getConversation("mei")).conversation.createdAt;
+  await fs.mkdir(path.join(h.dir, "dsh-pet"), { recursive: true });
+  await fs.writeFile(path.join(h.dir, "dsh-pet", "memory.json"), JSON.stringify({ main: { mei: { messages: [
+    { role: "user", content: "旧问题", ts: boundary - 1000 }, { role: "assistant", content: "旧回答", ts: boundary - 1000 },
+    { role: "user", content: "桥接镜像", ts: boundary + 1000 }, { role: "assistant", content: "桥接回答", ts: boundary + 1000 },
+  ] } } }));
+  sq.events.set(first.sessionId, [
+    { type: "user/message", seq: 1, time: 500, data: { source: { kind: "user" }, content: [{ type: "text", text: "你好" }] } },
+    { type: "assistant/message", seq: 2, time: 600, data: { message: { content: [{ type: "text", text: "你好呀" }] } } },
+  ]);
+  let page = await h.core.getTranscript({ companionId: "mei", limit: 100 });
+  assert.deepEqual(page.sessions.map((s) => s.sessionId), [first.sessionId]);
+  assert.ok(page.messages.some((m) => m.id === first.sessionId + ":1"));
+  assert.ok(page.messages.some((m) => m.id === first.sessionId + ":2"));
+  assert.ok(page.messages.some((m) => m.source === "legacy" && m.text === "旧问题"));
+  assert.equal(page.sources.canonical, 2);
+  assert.equal(page.sources.legacy, 2);
+  await h.core.resetConversation("mei");
+  page = await h.core.getTranscript({ companionId: "mei", limit: 1 });
+  assert.equal(page.sessions.length, 1);
+  assert.equal(page.hasMore, true);
+  assert.equal(page.messages.length, 1);
+  assert.ok(page.olderCursor > 0);
+  const older = await h.core.getTranscript({ companionId: "mei", limit: 100, before: page.olderCursor });
+  assert.equal(older.messages.length, 3);
+  assert.ok(older.messages.some((m) => m.id === first.sessionId + ":1"));
+});
+
+test("a reply inside the window binds to the whisper, records a pet-scoped relationship event and only extracts candidates from owner words", async (t) => {
+  const memoryBook = fakeMemoryBook();
+  const llm = fakeLlm("今晚有点想让你多陪我说说话。");
+  const h = await setup(t, { memoryBook, llm });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", whisper: { enabled: true, minIntervalMs: 0 } });
+  const generated = await h.core.whisper("mei");
+  assert.equal(generated.status, "awaiting");
+  assert.ok(generated.expiresAt > generated.generatedAt);
+  const reply = await h.core.chatAndWait("mei", "我喜欢猫，今晚早点睡", { timeoutMs: 5000 });
+  assert.equal(reply.replyToWhisperId, generated.whisperId);
+  const request = h.services.sessionController.calls.filter((call) => call.type === "prompt").at(-1).request;
+  assert.match(request.content[0].text, /今晚有点想让你多陪我说说话/);
+  assert.match(request.content[0].text, /我喜欢猫，今晚早点睡/);
+  const record = h.core.getLoadedState().whispers.find((w) => w.id === generated.whisperId);
+  assert.equal(record.status, "answered");
+  assert.equal(record.replyText, "我喜欢猫，今晚早点睡");
+  assert.equal(record.replyPrompt, request.content[0].text);
+  assert.equal(record.memoryIds.length, 2);
+  const relation = memoryBook.remembered.find((m) => m.kind === "event");
+  assert.equal(relation.status, "active");
+  assert.equal(relation.scope, "pet:mei");
+  assert.match(relation.text, /小梅小声说：“今晚有点想让你多陪我说说话。”/);
+  assert.match(relation.text, /主人回应：“我喜欢猫，今晚早点睡。”/);
+  assert.deepEqual(relation.evidence.map((e) => e.source).sort(), ["companion-reply", "companion-whisper"]);
+  assert.equal(relation.evidence.some((e) => /喜欢猫/.test(e.quote) && e.source === "companion-whisper"), false);
+  const candidate = memoryBook.remembered.find((m) => m.kind === "preference" && m.status === "candidate");
+  assert.equal(candidate.scope, "user");
+  assert.equal(candidate.text, "用户喜欢猫");
+  assert.equal(memoryBook.remembered.length, 2);
+});
+
+test("expired whispers never bind or write memory, and an explicit null reply target suppresses auto-binding", async (t) => {
+  const memoryBook = fakeMemoryBook();
+  const llm = fakeLlm("夜深了。");
+  const h = await setup(t, { memoryBook, llm });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", whisper: { enabled: true, minIntervalMs: 0, replyWindowMs: 900000 } });
+  const first = await h.core.whisper("mei");
+  const ignored = await h.core.chat("mei", "只是随便聊聊", { replyToWhisperId: null });
+  assert.equal(ignored.replyToWhisperId, null);
+  assert.equal(h.core.getLoadedState().whispers.find((w) => w.id === first.whisperId).status, "awaiting");
+  assert.equal(memoryBook.remembered.length, 0);
+  await h.core.chat("mei", "普通聊天");
+  const record = h.core.getLoadedState().whispers.find((w) => w.id === first.whisperId);
+  assert.equal(record.status, "answered");
+  assert.equal(memoryBook.remembered.length, 1);
+  memoryBook.remembered.length = 0;
+  const second = await h.core.whisper("mei");
+  const expiredRecord = h.core.getLoadedState().whispers.find((w) => w.id === second.whisperId);
+  expiredRecord.expiresAt = Date.now() - 1;
+  const late = await h.core.chat("mei", "来晚了");
+  assert.equal(late.replyToWhisperId, null);
+  assert.equal(expiredRecord.status, "expired");
+  assert.equal(memoryBook.remembered.length, 0);
+  const prompt = h.services.sessionController.calls.filter((call) => call.type === "prompt").at(-1).request.content[0].text;
+  assert.doesNotMatch(prompt, /夜深了/);
+});
+
+test("sleep talk stays visible as a non-promotable whisper and images reach controller.prompt as validated image blocks", async (t) => {
+  const memoryBook = fakeMemoryBook();
+  const llm = fakeLlm("梦里也要记得喝水。");
+  const h = await setup(t, { memoryBook, llm });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", whisper: { enabled: true, minIntervalMs: 0 } });
+  const dream = await h.core.whisper("mei", { kind: "sleep-talk", instruction: "你正在睡觉，含糊地说一句梦话。" });
+  assert.equal(dream.kind, "sleep-talk");
+  assert.equal(dream.status, "archived");
+  assert.equal(dream.expiresAt, null);
+  const result = await h.core.chat("mei", "看看这张图", { images: [TEST_IMAGE] });
+  assert.equal(result.ok, true);
+  const request = h.services.sessionController.calls.filter((call) => call.type === "prompt").at(-1).request;
+  assert.equal(request.content.length, 2);
+  assert.deepEqual(request.content[1], { type: "image", attachment: TEST_IMAGE });
+  await assert.rejects(() => h.core.chat("mei", "坏图", { images: [{ attachmentId: "bad" }] }), /invalid attachment/);
+  const page = await h.core.getTranscript({ companionId: "mei", limit: 100 });
+  assert.ok(page.messages.some((m) => m.role === "whisper" && m.whisper.kind === "sleep-talk" && m.whisper.status === "archived"));
+});
+
+test("the companion serves a stored user image through the authenticated image route", async (t) => {
+  const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  let pathFor = "";
+  const attachments = { imageHostPath(ref) { assert.equal(ref.attachmentId, TEST_IMAGE.attachmentId); return pathFor; } };
+  const h = await setup(t, { attachments });
+  pathFor = path.join(h.dir, "image.bin");
+  await fs.writeFile(pathFor, bytes);
+  const route = h.routes.find((item) => item.path === ROUTE);
+  const res = fakeResponse();
+  await route.handler({ method: "GET", url: ROUTE + "/attachment?id=" + encodeURIComponent(TEST_IMAGE.attachmentId), headers: {} }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.headers["Content-Type"], "image/png");
+  assert.deepEqual(Buffer.from(res.body), bytes);
+  const bad = fakeResponse();
+  await route.handler({ method: "GET", url: ROUTE + "/attachment?id=../../secret", headers: {} }, bad);
+  assert.equal(bad.statusCode, 400);
+});
+
+test("a text-only companion model still owns image chat, preserves a truthful fallback and projects the image in transcript", async (t) => {
+  const controller = fakeSessionController();
+  const originalPrompt = controller.prompt;
+  let rejectedImages = 0;
+  controller.prompt = async (request, signal) => {
+    if (Array.isArray(request.content) && request.content.some((part) => part.type === "image")) {
+      rejectedImages += 1;
+      const error = new Error("Model \"text-only\" does not support image input.");
+      error.code = "session/attachment-invalid";
+      error.data = { reason: "MODEL_DOES_NOT_SUPPORT_IMAGES" };
+      throw error;
+    }
+    return originalPrompt(request, signal);
+  };
+  const sq = { events: new Map(), async readSession(id) { return { session: { id }, events: this.events.get(id) || [] }; } };
+  const h = await setup(t, { sessionController: controller, sessionQuery: sq });
+  await h.core.saveCompanion({ id: "mei", name: "小梅" });
+  const result = await h.core.chatAndWait("mei", "看看这张图", { images: [TEST_IMAGE], timeoutMs: 5000 });
+  assert.equal(result.ok, true);
+  assert.equal(result.accepted, true);
+  assert.equal(result.imageDelivery, "text-only");
+  assert.equal(rejectedImages, 1);
+  const prompts = controller.calls.filter((call) => call.type === "prompt");
+  assert.equal(prompts.length, 1);
+  const raw = prompts[0].request.content[0].text;
+  assert.match(raw, /不支持读取图片/);
+  assert.match(raw, /不要猜测或假装看过/);
+  assert.match(raw, /看看这张图/);
+  assert.equal(prompts[0].request.content.length, 1);
+  sq.events.set(result.sessionId, [
+    { type: "user/message", seq: 1, time: 500, data: { source: { kind: "user" }, content: [{ type: "text", text: raw }] } },
+    { type: "assistant/message", seq: 2, time: 600, data: { message: { content: [{ type: "text", text: "这次没能看到图片。" }] } } },
+  ]);
+  const page = await h.core.getTranscript({ companionId: "mei" });
+  const shown = page.messages.find((message) => message.role === "user" && message.ts === 500);
+  assert.equal(shown.text, "看看这张图");
+  assert.equal(shown.images[0].attachmentId, TEST_IMAGE.attachmentId);
+  assert.equal(shown.imageFallback, true);
+  assert.equal(page.messages.some((message) => /不支持读取图片.*不要猜测/.test(message.text)), false);
 });

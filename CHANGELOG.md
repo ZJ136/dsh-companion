@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+- Companion panel now loads the real, persisted DSH transcript and archived sessions through `getTranscript`; it no longer keeps chat messages only in React state. Earlier dsh-pet local messages remain visible as a labelled read-only legacy archive, and delegated tasks are listed separately.
+- Add authenticated GET `/dsh-companion/attachment?id=...` for displaying transcript images from DSH attachment storage.
+- Add image chat through `chat`/`chatAndWait` using validated persisted attachment refs. Models with image input receive normal image blocks. For a text-only model the companion retries on the same session without the image block, records the delivery, keeps the picture visible in transcript, and instructs the model to say honestly that it cannot see it; there is no native-model fallback.
+- Add persistent whisper lifecycle: awaiting → answered / expired / archived, configurable reply window (default 15 minutes) and memory eligibility. Dream talk is recorded as non-promotable.
+- A timely owner reply binds to its whisper. The companion writes an active pet-scoped relationship event to Memory Book, extracts conservative fact/preference candidates only from the owner’s reply (user scope), and honours explicit remember requests. Generation alone never writes a long-term fact.
+- Profile form exposes memory eligibility and reply-window settings. Companion client shows photo attachments, whisper status and a contextual reply chip; timeout/expired cases do not capture memory.
+- UX follow-up from independent review: show saved/bound conversation count and ids; require explicit “回这一句” in the panel (no auto-armed reply); memory wording follows the profile switch; add dialog initial focus, Tab trap/background inert/focus restoration, complete tab semantics and arrow navigation, IME-safe Enter handling, focus-visible styles and larger small targets.
+- Companion tests: 23 passing, including transcript/legacy pagination, image route, image blocks, text-only fallback, whisper binding/expiry, memory scoping and evidence; client registration test now guards the review fixes.
+
 ## 0.2.2
 
 - Add DSH `0.4.0-alpha.1` to `engines.dsh` so the bundle is no longer refused by the upgraded runtime; no runtime API change was needed.

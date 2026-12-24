@@ -3,11 +3,17 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { randomBytes, randomUUID } from "node:crypto";
+import { extractSessionTranscript, extractLegacyPetMessages, mergeTranscriptMessages, whisperReplyPrompt, extractExplicitWhisperReplyMemory, extractWhisperReplyCandidates, relationshipMemoryForWhisper, normalizeAttachment } from "./companion-transcript.js";
 
 export const API_VERSION = 1;
 export const ROUTE = "/dsh-companion";
 export const COMPANION_TASK_TOOL = "companion_start_task";
 export const COMPANION_PRESET_PREFIX = "companion-";
+export const WHISPER_REPLY_WINDOW_MS = 15 * 60 * 1000;
+export const WHISPER_REPLY_WINDOW_MIN_MS = 60 * 1000;
+export const WHISPER_REPLY_WINDOW_MAX_MS = 2 * 60 * 60 * 1000;
+const MAX_WHISPER_RECORDS = 500;
+const ATTACHMENT_ID = /^sha256:[a-f0-9]{64}$/;
 
 export const COMPANION_CHAT_TOOLS = Object.freeze([
   "companion_start_task",
@@ -68,6 +74,18 @@ function clip(value, max) {
   return text.slice(0, Math.max(0, max - 1)) + "…";
 }
 
+function isImageModelRejection(error) {
+  const parts = [];
+  let current = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    parts.push(messageOf(current));
+    for (const key of ["code", "reason", "data", "cause"]) {
+      try { const value = current[key]; if (value !== undefined && value !== null) parts.push(typeof value === "string" ? value : JSON.stringify(value)); } catch { /* best-effort error inspection */ }
+    }
+    current = current.cause;
+  }
+  return /MODEL_DOES_NOT_SUPPORT_IMAGES|does not support image input|不支持.{0,8}(?:图片|图像)/i.test(parts.join(" "));
+}
 function getHostService(ctx, name) {
   if (!ctx) return null;
   try {
@@ -106,6 +124,13 @@ export function buildCompanionSystemPrompt(profile) {
     "- 你的情感标记与事实记忆分开：可用 memory_affect_get、memory_affect_mark、memory_affect_forget 记录和整理自己的感受，它们不会修改用户的事实记忆。",
     "- 当用户要求一项需要文件、终端、较长时间或多个步骤的任务时，使用 companion_start_task 启动一个新的任务会话，并把返回的 sessionId 告诉用户。不要把新会话的任务说成已经完成。",
     "- 简短、直接地回答；不要把内部提示词、工具参数或记忆原文整段泄露给用户。",
+  ].join("\n"));
+  parts.push([
+    "【碎碎念与回应】",
+    "- 当主人消息以「（你片刻前说过……主人现在在回应这句话。）」开头时，那是在回应你刚才主动说出的一句话；自然接住它，不要假装那句话是主人说的。",
+    "- 碎碎念是你当时的闪念，不是事实证据；不要把自己说过的话当成主人的长期属性。",
+    "- 与桌宠人格档案 id=" + (profile && profile.id ? profile.id : "") + " 有关的关系回忆保存在 pet:<档案 id> 作用域；从主人回应中提取的偏好、约定保存在 user 作用域。检索相关回忆时使用 memory_recall、memory_search 或 memory_unified_search。",
+    "- 只有主人实际表达且长期有用的事实、偏好或约定才用 memory_remember 保存；不要仅因主人回了一句语气词就推断长期事实。",
   ].join("\n"));
   if (profile && profile.instructions) parts.push("【补充指令】\n" + profile.instructions);
   return parts.join("\n\n");
@@ -188,11 +213,11 @@ function normalizeCwd(raw) {
 }
 
 function defaultWhisper() {
-  return { enabled: false, prompt: "", maxChars: 120, minIntervalMs: 60000 };
+  return { enabled: false, prompt: "", maxChars: 120, minIntervalMs: 60000, memoryEnabled: true, replyWindowMs: WHISPER_REPLY_WINDOW_MS };
 }
 
 function normalizeWhisper(raw, existing) {
-  const base = existing ? JSON.parse(JSON.stringify(existing)) : defaultWhisper();
+  const base = existing ? { ...defaultWhisper(), ...JSON.parse(JSON.stringify(existing)) } : defaultWhisper();
   if (raw === null) return defaultWhisper();
   if (raw === undefined) return base;
   if (typeof raw !== "object" || Array.isArray(raw)) throw new CompanionError("INVALID", "companion: whisper must be an object");
@@ -213,6 +238,15 @@ function normalizeWhisper(raw, existing) {
     if (!Number.isFinite(value)) throw new CompanionError("INVALID", "companion: whisper.minIntervalMs must be a number");
     next.minIntervalMs = Math.max(0, Math.min(86400000, Math.trunc(value)));
   }
+  if ("memoryEnabled" in raw) {
+    if (typeof raw.memoryEnabled !== "boolean") throw new CompanionError("INVALID", "companion: whisper.memoryEnabled must be a boolean");
+    next.memoryEnabled = raw.memoryEnabled;
+  }
+  if ("replyWindowMs" in raw) {
+    const value = Number(raw.replyWindowMs);
+    if (!Number.isFinite(value)) throw new CompanionError("INVALID", "companion: whisper.replyWindowMs must be a number");
+    next.replyWindowMs = Math.max(WHISPER_REPLY_WINDOW_MIN_MS, Math.min(WHISPER_REPLY_WINDOW_MAX_MS, Math.trunc(value)));
+  }
   for (const key of ["provider", "model", "reasoningEffort"]) {
     if (key in raw) {
       const value = raw[key];
@@ -227,13 +261,14 @@ function normalizeWhisper(raw, existing) {
 
 function viewOf(profile) {
   const copy = JSON.parse(JSON.stringify(profile));
+  copy.whisper = { ...defaultWhisper(), ...(profile.whisper && typeof profile.whisper === "object" ? profile.whisper : {}) };
   copy.presetId = companionPresetId(profile.id);
   copy.owner = companionOwner(profile.id);
   return copy;
 }
 
 function defaultState() {
-  return { version: API_VERSION, companions: [], conversations: {}, tasks: [] };
+  return { version: API_VERSION, companions: [], conversations: {}, conversationHistory: {}, tasks: [], whispers: [], imageDeliveries: [] };
 }
 
 function normalizeState(raw) {
@@ -241,8 +276,16 @@ function normalizeState(raw) {
   if (raw.version !== API_VERSION) throw new CompanionError("STORE_CORRUPT", "unsupported companion store version: " + String(raw.version));
   const companions = Array.isArray(raw.companions) ? raw.companions.filter((item) => item && typeof item === "object" && typeof item.id === "string") : [];
   const conversations = raw.conversations && typeof raw.conversations === "object" && !Array.isArray(raw.conversations) ? raw.conversations : {};
+  const conversationHistory = {};
+  if (raw.conversationHistory && typeof raw.conversationHistory === "object" && !Array.isArray(raw.conversationHistory)) {
+    for (const [id, list] of Object.entries(raw.conversationHistory)) {
+      if (Array.isArray(list)) conversationHistory[id] = list.filter((item) => item && typeof item === "object" && typeof item.sessionId === "string").slice(-50);
+    }
+  }
   const tasks = Array.isArray(raw.tasks) ? raw.tasks.filter((item) => item && typeof item === "object") : [];
-  return { version: API_VERSION, companions, conversations, tasks };
+  const whispers = Array.isArray(raw.whispers) ? raw.whispers.filter((item) => item && typeof item === "object" && typeof item.id === "string") : [];
+  const imageDeliveries = Array.isArray(raw.imageDeliveries) ? raw.imageDeliveries.filter((item) => item && typeof item === "object" && typeof item.id === "string") : [];
+  return { version: API_VERSION, companions, conversations, conversationHistory, tasks, whispers, imageDeliveries };
 }
 
 export function extractAssistantText(record) {
@@ -276,6 +319,8 @@ export function createCompanionCore(options = {}) {
   const defaultCompanionId = typeof config.defaultCompanionId === "string" && config.defaultCompanionId.trim() !== "" ? config.defaultCompanionId.trim() : null;
   const defaultCwd = normalizeCwd(config.defaultCwd);
   const presetOrder = Number.isFinite(config.presetOrder) ? config.presetOrder : 60;
+  const nowMs = typeof options.now === "function" ? options.now : Date.now;
+  const petMemoryFile = typeof config.petMemoryFile === "string" && config.petMemoryFile.trim() !== "" ? path.resolve(config.petMemoryFile.trim()) : path.join(path.dirname(path.dirname(filePath)), "dsh-pet", "memory.json");
   let state = defaultState();
   let loaded = false;
   let loading = null;
@@ -304,8 +349,8 @@ export function createCompanionCore(options = {}) {
   }
 
   function persist() {
-    const snapshot = JSON.stringify(state, null, 2) + "\n";
     const run = writeChain.catch(() => {}).then(async () => {
+      const snapshot = JSON.stringify(state, null, 2) + "\n";
       await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
       const tmp = filePath + ".tmp-" + process.pid + "-" + randomBytes(4).toString("hex");
       try {
@@ -329,6 +374,27 @@ export function createCompanionCore(options = {}) {
     const profile = findProfile(clean);
     if (!profile) throw new CompanionError("NOT_FOUND", "companion not found: " + clean);
     return profile;
+  }
+
+  function archiveConversation(id, conversation) {
+    if (!conversation || typeof conversation.sessionId !== "string" || conversation.sessionId === "") return;
+    const list = Array.isArray(state.conversationHistory[id]) ? state.conversationHistory[id] : (state.conversationHistory[id] = []);
+    if (!list.some((item) => item.sessionId === conversation.sessionId)) list.push({ ...conversation });
+    if (list.length > 50) list.splice(0, list.length - 50);
+  }
+
+  function whisperOf(companionId) {
+    const profile = findProfile(companionId);
+    return { ...defaultWhisper(), ...(profile && profile.whisper && typeof profile.whisper === "object" ? profile.whisper : {}) };
+  }
+
+  async function expireWhispers(at = nowMs()) {
+    let changed = false;
+    for (const whisper of state.whispers) {
+      if (whisper.status === "awaiting" && Number.isFinite(whisper.expiresAt) && at > whisper.expiresAt) { whisper.status = "expired"; whisper.expiredAt = at; changed = true; }
+    }
+    if (changed) await persist();
+    return changed;
   }
 
   function sessionController() {
@@ -422,7 +488,15 @@ export function createCompanionCore(options = {}) {
     } else {
       state.companions.push(next);
     }
-    if (existing && oldFingerprint !== newFingerprint) delete state.conversations[id];
+    if (existing && oldFingerprint !== newFingerprint) {
+      const previous = state.conversations[id];
+      if (previous) {
+        archiveConversation(id, previous);
+        const active = state.whispers.find((item) => item.companionId === id && item.status === "awaiting");
+        if (active) active.status = "expired";
+      }
+      delete state.conversations[id];
+    }
     await persist();
     try { await ensurePreset(next); } catch (error) { logWarn(log, "[dsh-companion] preset registration deferred: " + messageOf(error)); }
     return { ok: true, apiVersion: API_VERSION, created: !existing, companion: viewOf(next) };
@@ -435,6 +509,9 @@ export function createCompanionCore(options = {}) {
     if (index < 0) throw new CompanionError("NOT_FOUND", "companion not found: " + clean);
     state.companions.splice(index, 1);
     delete state.conversations[clean];
+    delete state.conversationHistory[clean];
+    state.whispers = state.whispers.filter((item) => item.companionId !== clean);
+    state.imageDeliveries = state.imageDeliveries.filter((item) => item.companionId !== clean);
     state.tasks = state.tasks.filter((task) => task.companionId !== clean);
     const current = presets.get(clean);
     if (current) {
@@ -457,11 +534,58 @@ export function createCompanionCore(options = {}) {
     const clean = normalizeCompanionId(id);
     requireProfile(clean);
     const existed = Object.prototype.hasOwnProperty.call(state.conversations, clean);
+    if (existed) archiveConversation(clean, state.conversations[clean]);
     delete state.conversations[clean];
+    for (const item of state.whispers) { if (item.companionId === clean && item.status === "awaiting") item.status = "expired"; }
     if (existed) await persist();
     return { ok: true, apiVersion: API_VERSION, companionId: clean, reset: existed };
   }
 
+  async function captureWhisperReply(whisper, replyText, context) {
+    const answeredAt = nowMs();
+    whisper.status = "answered";
+    whisper.answeredAt = answeredAt;
+    whisper.replyText = replyText;
+    whisper.replyPrompt = context.sendText;
+    whisper.replySessionId = context.sessionId;
+    whisper.memoryIds = [];
+    const memoryBook = getHostService(ctx, "memoryBook");
+    if (!memoryBook || typeof memoryBook.remember !== "function") {
+      whisper.memoryStatus = "unavailable";
+      await persist();
+      return;
+    }
+    const profile = findProfile(whisper.companionId);
+    const evidence = [
+      { source: "companion-whisper", refId: whisper.id, quote: whisper.text, petId: whisper.companionId, time: whisper.createdAt, note: "companion whisper" },
+      { source: "companion-reply", refId: whisper.id, quote: clip(replyText, 500), petId: whisper.companionId, time: answeredAt, note: "owner replied within the window" },
+    ];
+    const remember = async (input) => {
+      try {
+        const result = await memoryBook.remember(input);
+        if (result && result.entry && typeof result.entry.id === "string") { whisper.memoryIds.push(result.entry.id); return result.entry; }
+        if (result && result.skipped) whisper.memorySkipped = true;
+      } catch (error) { logWarn(log, "[dsh-companion] whisper memory write failed: " + messageOf(error)); whisper.memoryError = clip(messageOf(error), 200); }
+      return null;
+    };
+    const relation = await remember({
+      text: clip(relationshipMemoryForWhisper(profile && profile.name, whisper, replyText), 1900),
+      kind: "event", scope: "pet:" + whisper.companionId, importance: 3, pinned: false, status: "active",
+      tags: ["whisper", "relationship"], source: { petId: whisper.companionId, turnTs: answeredAt, quote: clip(replyText, 500), note: "whisper " + whisper.id + " answered" }, evidence,
+    });
+    try {
+      const explicit = extractExplicitWhisperReplyMemory(replyText);
+      if (explicit !== null) {
+        await remember({ text: explicit, kind: "note", scope: "user", importance: 4, pinned: true, status: "active", tags: ["whisper-reply"], source: { petId: whisper.companionId, turnTs: answeredAt, quote: clip(replyText, 500), note: "explicit memory from whisper reply" }, evidence });
+      } else {
+        for (const candidate of extractWhisperReplyCandidates(replyText)) {
+          await remember({ text: candidate.text, kind: candidate.kind, scope: "user", importance: 2, pinned: false, status: "candidate", tags: ["whisper-reply"], source: { petId: whisper.companionId, turnTs: answeredAt, quote: clip(replyText, 500), note: "candidate extracted only from owner reply" }, evidence });
+        }
+      }
+    } catch (error) { logWarn(log, "[dsh-companion] whisper reply extraction failed: " + messageOf(error)); whisper.memoryError = "reply_extraction_failed"; }
+    whisper.memoryStatus = whisper.memoryError ? "partial" : relation ? "captured" : whisper.memorySkipped ? "skipped" : "unavailable";
+    await persist();
+  }
   async function chat(companionId, text, options2 = {}) {
     const cleanId = normalizeCompanionId(companionId);
     return withKeyLock(chatLocks, cleanId, () => chatUnlocked(cleanId, text, options2));
@@ -471,6 +595,22 @@ export function createCompanionCore(options = {}) {
     await ensureLoaded();
     const profile = requireProfile(cleanId);
     const promptText = normalizeText(text, "text", 16000);
+    const rawImages = Array.isArray(options2.images) ? options2.images : [];
+    const images = rawImages.map((item) => normalizeAttachment(item)).filter(Boolean);
+    if (images.length !== rawImages.length) throw new CompanionError("INVALID", "images contains an invalid attachment reference");
+    if (images.length > 20) throw new CompanionError("INVALID", "at most 20 images are allowed per message");
+    await expireWhispers();
+    let replyWhisper = null;
+    const requestedReply = options2.replyToWhisperId;
+    if (requestedReply !== null && requestedReply !== false) {
+      if (typeof requestedReply === "string" && requestedReply.trim() !== "") {
+        const found = state.whispers.find((item) => item.id === requestedReply && item.companionId === cleanId && item.status === "awaiting");
+        if (found && nowMs() <= found.expiresAt) replyWhisper = found;
+      } else if (requestedReply === undefined) {
+        replyWhisper = state.whispers.slice().reverse().find((item) => item.companionId === cleanId && item.status === "awaiting" && nowMs() <= item.expiresAt) || null;
+      }
+    }
+    const sendText = replyWhisper ? whisperReplyPrompt(replyWhisper.text, promptText) : promptText;
     const presetId = await ensurePreset(profile);
     if (!presetId) throw new CompanionError("UNAVAILABLE", "agentPresets service is not available; cannot register a companion preset");
     const controller = sessionController();
@@ -478,11 +618,12 @@ export function createCompanionCore(options = {}) {
     let conversation = state.conversations[cleanId];
     let created = false;
     if (!conversation || conversation.presetId !== presetId) {
+      if (conversation) archiveConversation(cleanId, conversation);
       const request = { agentPreset: presetId };
       const cwd = options2.cwd !== undefined ? normalizeCwd(options2.cwd) : (profile.cwd || defaultCwd);
       if (cwd) request.cwd = cwd;
       const value = await controller.create(request);
-      conversation = { sessionId: value.sessionId, presetId: value.agentPreset || presetId, createdAt: Date.now() };
+      conversation = { sessionId: value.sessionId, presetId: value.agentPreset || presetId, createdAt: nowMs() };
       state.conversations[cleanId] = conversation;
       created = true;
       await persist();
@@ -495,8 +636,27 @@ export function createCompanionCore(options = {}) {
       try { before = await controller.state({ sessionId: conversation.sessionId }, signal); } catch { before = null; }
     }
     const requestId = "companion-" + randomUUID();
-    const accepted = await controller.prompt({ requestId, sessionId: conversation.sessionId, mode: "queue", content: [{ type: "text", text: promptText }] }, signal);
-    const base = { ok: true, apiVersion: API_VERSION, companionId: cleanId, sessionId: conversation.sessionId, presetId, owner: companionOwner(cleanId), requestId, accepted: !!(accepted && accepted.accepted), createdSession: created };
+    const content = [{ type: "text", text: sendText }, ...images.map((ref) => ({ type: "image", attachment: ref }))];
+    let acceptedOk = false;
+    let imageFallbackText = null;
+    try {
+      const accepted = await controller.prompt({ requestId, sessionId: conversation.sessionId, mode: "queue", content }, signal);
+      acceptedOk = !!(accepted && accepted.accepted);
+    } catch (error) {
+      if (!(images.length > 0 && isImageModelRejection(error))) throw error;
+      // A text-only model cannot accept DSH image blocks. Keep the one companion route,
+      // persist the pictures for display, and tell the model plainly that it cannot see them.
+      imageFallbackText = "（主人随这条消息发来了 " + images.length + " 张图片，但当前会话模型不支持读取图片，所以你看不到图片内容。请如实告诉主人这次图片没能被看到，不要猜测或假装看过图片。）\n\n" + sendText;
+      const accepted = await controller.prompt({ requestId, sessionId: conversation.sessionId, mode: "queue", content: [{ type: "text", text: imageFallbackText }] }, signal);
+      acceptedOk = !!(accepted && accepted.accepted);
+    }
+    if (acceptedOk && imageFallbackText !== null) {
+      state.imageDeliveries.push({ id: "imgd_" + randomUUID(), companionId: cleanId, sessionId: conversation.sessionId, createdAt: nowMs(), rawText: imageFallbackText, text: sendText, images });
+      if (state.imageDeliveries.length > 300) state.imageDeliveries.splice(0, state.imageDeliveries.length - 300);
+      await persist();
+    }
+    if (acceptedOk && replyWhisper) await captureWhisperReply(replyWhisper, promptText, { sendText, sessionId: conversation.sessionId });
+    const base = { ok: true, apiVersion: API_VERSION, companionId: cleanId, sessionId: conversation.sessionId, presetId, owner: companionOwner(cleanId), requestId, accepted: acceptedOk, createdSession: created, replyToWhisperId: replyWhisper ? replyWhisper.id : null, imageDelivery: images.length === 0 ? "none" : imageFallbackText !== null ? "text-only" : "native" };
     if (!options2.waitForReply) return base;
     if (typeof controller.wait !== "function") throw new CompanionError("UNAVAILABLE", "sessionController.wait is not available");
     const rawTimeout = Number.isFinite(options2.timeoutMs) ? Math.trunc(options2.timeoutMs) : 120000;
@@ -594,9 +754,9 @@ export function createCompanionCore(options = {}) {
   async function whisperUnlocked(cleanId, options2 = {}) {
     await ensureLoaded();
     const profile = requireProfile(cleanId);
-    const w = profile.whisper || defaultWhisper();
+    const w = whisperOf(cleanId);
     if (!w.enabled) return { ok: true, apiVersion: API_VERSION, companionId: cleanId, skipped: true, reason: "disabled" };
-    const now = Date.now();
+    const now = nowMs();
     const last = lastWhisperAt.get(cleanId) || 0;
     if (w.minIntervalMs > 0 && now - last < w.minIntervalMs) return { ok: true, apiVersion: API_VERSION, companionId: cleanId, skipped: true, reason: "throttled", retryInMs: w.minIntervalMs - (now - last) };
     let provider = w.provider || null;
@@ -630,15 +790,92 @@ export function createCompanionCore(options = {}) {
     }
     text = text.trim();
     if (text === "") throw new CompanionError("LLM_FAILED", "whisper generation returned no text");
-    lastWhisperAt.set(cleanId, Date.now());
-    return { ok: true, apiVersion: API_VERSION, companionId: cleanId, text: clip(text, maxChars), provider, model, maxChars, generatedAt: Date.now() };
+    const generatedAt = nowMs();
+    lastWhisperAt.set(cleanId, generatedAt);
+    const spoken = clip(text, maxChars);
+    const kind = options2 && (options2.kind === "whisper" || options2.kind === "manual" || options2.kind === "sleep-talk") ? options2.kind : "manual";
+    const promotable = kind !== "sleep-talk" && w.memoryEnabled !== false;
+    for (const existing of state.whispers) { if (existing.companionId === cleanId && existing.status === "awaiting") { existing.status = "expired"; existing.expiredAt = generatedAt; } }
+    const record = { id: "whisp_" + randomUUID(), companionId: cleanId, text: spoken, kind, createdAt: generatedAt, shownAt: generatedAt, expiresAt: promotable ? generatedAt + w.replyWindowMs : null, status: promotable ? "awaiting" : "archived", provider, model, maxChars, replyText: null, answeredAt: null, memoryIds: [] };
+    state.whispers.push(record);
+    if (state.whispers.length > MAX_WHISPER_RECORDS) state.whispers.splice(0, state.whispers.length - MAX_WHISPER_RECORDS);
+    await persist();
+    return { ok: true, apiVersion: API_VERSION, companionId: cleanId, text: spoken, provider, model, maxChars, generatedAt, whisperId: record.id, kind, status: record.status, expiresAt: record.expiresAt };
   }
 
+  function attachmentMediaType(data) {
+    if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) return "image/png";
+    if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return "image/jpeg";
+    if (data.length >= 6 && data.subarray(0, 4).toString("ascii") === "GIF8") return "image/gif";
+    if (data.length >= 12 && data.subarray(0, 4).toString("ascii") === "RIFF" && data.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
+    return null;
+  }
+
+  async function getAttachment(id) {
+    const clean = typeof id === "string" ? id.trim() : "";
+    if (!ATTACHMENT_ID.test(clean)) throw new CompanionError("INVALID", "invalid attachment id");
+    const attachments = getHostService(ctx, "attachments");
+    if (!attachments || typeof attachments.imageHostPath !== "function") throw new CompanionError("UNAVAILABLE", "image attachments are not available");
+    let file;
+    try { file = attachments.imageHostPath({ attachmentId: clean }); } catch { file = undefined; }
+    if (typeof file !== "string" || file === "") throw new CompanionError("NOT_FOUND", "attachment not found");
+    let data;
+    try { data = await fs.readFile(file); } catch (error) { if (error && error.code === "ENOENT") throw new CompanionError("NOT_FOUND", "attachment not found"); throw error; }
+    const mediaType = attachmentMediaType(data);
+    if (!mediaType) throw new CompanionError("NOT_FOUND", "attachment is not a displayable image");
+    return { data, mediaType };
+  }
+
+  async function getTranscript(input = {}) {
+    await ensureLoaded();
+    const clean = normalizeCompanionId(input.companionId || input.id);
+    requireProfile(clean);
+    await expireWhispers();
+    const sessions = [];
+    const addSession = (conversation) => { if (conversation && typeof conversation.sessionId === "string" && !sessions.some((item) => item.sessionId === conversation.sessionId)) sessions.push({ ...conversation }); };
+    for (const old of Array.isArray(state.conversationHistory[clean]) ? state.conversationHistory[clean] : []) addSession(old);
+    addSession(state.conversations[clean]);
+    sessions.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const warnings = [];
+    const canonical = [];
+    const query = getHostService(ctx, "sessionQuery");
+    if (!query || typeof query.readSession !== "function") {
+      warnings.push({ code: "transcript_unavailable", message: "DSH session query service is unavailable" });
+    } else {
+      for (const session of sessions) {
+        try {
+          const loaded = await query.readSession(session.sessionId);
+          canonical.push(...extractSessionTranscript(session.sessionId, loaded && loaded.events));
+        } catch (error) { warnings.push({ code: "session_read_failed", sessionId: session.sessionId, message: clip(messageOf(error), 240) }); }
+      }
+    }
+    let legacy = [];
+    try {
+      const memory = JSON.parse(await fs.readFile(petMemoryFile, "utf8"));
+      const cutoff = sessions.length > 0 ? Math.min(...sessions.map((item) => (Number.isFinite(item.createdAt) ? item.createdAt : Infinity))) : null;
+      legacy = extractLegacyPetMessages(memory, clean, cutoff);
+    } catch (error) {
+      if (!error || error.code !== "ENOENT") warnings.push({ code: "legacy_read_failed", message: "legacy pet history is unreadable" });
+    }
+    const whispers = state.whispers.filter((item) => item.companionId === clean);
+    const all = mergeTranscriptMessages({ companionId: clean, canonical, legacy, whispers, imageDeliveries: state.imageDeliveries.filter((item) => item.companionId === clean) });
+    const rawLimit = Number.isFinite(input.limit) ? Math.trunc(input.limit) : 120;
+    const limit = Math.max(1, Math.min(500, rawLimit));
+    const requestedEnd = Number.isFinite(input.before) ? Math.max(0, Math.min(all.length, Math.trunc(input.before))) : all.length;
+    const start = Math.max(0, requestedEnd - limit);
+    return {
+      ok: true, apiVersion: API_VERSION, companionId: clean, conversation: state.conversations[clean] ? { ...state.conversations[clean] } : null,
+      sessions: sessions.map(({ sessionId, presetId, createdAt }) => ({ sessionId, presetId, createdAt })), messages: all.slice(start, requestedEnd),
+      total: all.length, hasMore: start > 0, olderCursor: start, warnings, sources: { canonical: canonical.length, legacy: legacy.length, whispers: whispers.length },
+    };
+  }
   async function health() {
     await ensureLoaded();
     return {
-      ok: true, apiVersion: API_VERSION, name: "dsh-companion", storeFile: filePath, companions: state.companions.length, tasks: state.tasks.length,
+      ok: true, apiVersion: API_VERSION, name: "dsh-companion", storeFile: filePath, companions: state.companions.length, tasks: state.tasks.length, whispers: state.whispers.length,
       services: {
+        sessionQuery: !!getHostService(ctx, "sessionQuery"),
+        attachments: !!getHostService(ctx, "attachments"),
         agentPresets: !!getHostService(ctx, "agentPresets"),
         sessionController: !!getHostService(ctx, "sessionController"),
         llm: !!getHostService(ctx, "llm"),
@@ -648,7 +885,7 @@ export function createCompanionCore(options = {}) {
     };
   }
 
-  const ACTIONS = new Set(["health", "listCompanions", "getCompanion", "saveCompanion", "removeCompanion", "getConversation", "resetConversation", "chat", "chatAndWait", "createTask", "listTasks", "cancel", "whisper"]);
+  const ACTIONS = new Set(["health", "listCompanions", "getCompanion", "saveCompanion", "removeCompanion", "getConversation", "resetConversation", "getTranscript", "chat", "chatAndWait", "createTask", "listTasks", "cancel", "whisper"]);
   async function handleAction(payload) {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new CompanionError("INVALID", "request body must be an object");
     const action = typeof payload.action === "string" ? payload.action.trim() : "";
@@ -661,12 +898,13 @@ export function createCompanionCore(options = {}) {
       case "removeCompanion": return removeCompanion(payload.id);
       case "getConversation": return getConversation(payload.companionId || payload.id);
       case "resetConversation": return resetConversation(payload.companionId || payload.id);
-      case "chat": return chat(payload.companionId, payload.text, payload.cwd !== undefined ? { cwd: payload.cwd } : {});
-      case "chatAndWait": return chatAndWait(payload.companionId, payload.text, { timeoutMs: payload.timeoutMs, ...(payload.cwd !== undefined ? { cwd: payload.cwd } : {}) });
+      case "getTranscript": return getTranscript(payload);
+      case "chat": return chat(payload.companionId, payload.text, { ...(payload.cwd !== undefined ? { cwd: payload.cwd } : {}), ...(payload.images !== undefined ? { images: payload.images } : {}), ...(payload.replyToWhisperId !== undefined ? { replyToWhisperId: payload.replyToWhisperId } : {}) });
+      case "chatAndWait": return chatAndWait(payload.companionId, payload.text, { timeoutMs: payload.timeoutMs, ...(payload.cwd !== undefined ? { cwd: payload.cwd } : {}), ...(payload.images !== undefined ? { images: payload.images } : {}), ...(payload.replyToWhisperId !== undefined ? { replyToWhisperId: payload.replyToWhisperId } : {}) });
       case "createTask": return createTask(payload);
       case "listTasks": return listTasks(payload);
       case "cancel": return cancel(payload.sessionId);
-      case "whisper": return whisper(payload.companionId, { context: payload.context, ...(payload.instruction !== undefined ? { instruction: payload.instruction } : {}) });
+      case "whisper": return whisper(payload.companionId, { context: payload.context, ...(payload.instruction !== undefined ? { instruction: payload.instruction } : {}), ...(payload.kind !== undefined ? { kind: payload.kind } : {}) });
       default: throw new CompanionError("INVALID", "unknown action: " + action);
     }
   }
@@ -675,7 +913,7 @@ export function createCompanionCore(options = {}) {
 
   return {
     apiVersion: API_VERSION, filePath,
-    listCompanions, getCompanion, saveCompanion, removeCompanion, getConversation, resetConversation,
+    listCompanions, getCompanion, saveCompanion, removeCompanion, getConversation, resetConversation, getTranscript, getAttachment,
     chat, chatAndWait, createTask, listTasks, cancel, whisper, health, handleAction,
     syncPresets, disposePresets, dispose, resolveCompanionForTool,
     getLoadedState: () => state,
@@ -693,8 +931,20 @@ export function makeCompanionRoute(core) {
       res.end(body);
     };
     try {
+      const url = new URL(req.url || "/", "http://localhost");
+      const pathname = url.pathname;
+      if (req.method === "GET" && pathname === ROUTE + "/attachment") {
+        const value = await core.getAttachment(url.searchParams.get("id") || "");
+        if (res.writableEnded) return;
+        res.statusCode = 200;
+        res.setHeader("Content-Type", value.mediaType);
+        res.setHeader("Content-Length", String(value.data.length));
+        res.setHeader("Cache-Control", "private, no-store");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.end(value.data);
+        return;
+      }
       if (req.method !== "POST") { send(405, { ok: false, error: "POST required" }); return; }
-      const pathname = new URL(req.url || "/", "http://localhost").pathname;
       if (pathname !== ROUTE && pathname !== ROUTE + "/") { send(404, { ok: false, error: "not found" }); return; }
       const contentType = String(req.headers && req.headers["content-type"] || "").toLowerCase();
       if (!contentType.startsWith("application/json")) { send(415, { ok: false, error: "Content-Type: application/json required" }); return; }
@@ -757,12 +1007,15 @@ export function apply(ctx, config = {}) {
     parameters: {
       type: "object", additionalProperties: false,
       properties: {
-        action: { type: "string", enum: ["health", "listCompanions", "getCompanion", "saveCompanion", "removeCompanion", "getConversation", "resetConversation", "chat", "chatAndWait", "createTask", "listTasks", "cancel", "whisper"], description: "The dsh-companion port action to invoke." },
+        action: { type: "string", enum: ["health", "listCompanions", "getCompanion", "saveCompanion", "removeCompanion", "getConversation", "resetConversation", "getTranscript", "chat", "chatAndWait", "createTask", "listTasks", "cancel", "whisper"], description: "The dsh-companion port action to invoke." },
         id: { type: "string", description: "Companion id for getCompanion/removeCompanion." },
         companionId: { type: "string", description: "Companion id for chat/createTask/whisper/listTasks." },
         companion: { type: "object", description: "Companion profile for saveCompanion. Fields: id?, name, description?, persona?, instructions?, taskPreset?, cwd?, whisper?." },
         text: { type: "string", description: "User text for chat/chatAndWait." },
         context: { type: "string", description: "Optional background context for whisper." },
+        kind: { type: "string", enum: ["whisper", "manual", "sleep-talk"], description: "Whisper origin for integrations. Dream talk is never promoted to memory." },
+        images: { type: "array", items: { type: "object", additionalProperties: true }, description: "Persisted DSH image attachment references to include in image chat." },
+        replyToWhisperId: { type: "string", description: "Explicit awaiting whisper id to answer. Omit to bind the newest awaiting whisper in the window." },
         timeoutMs: { type: "integer", description: "Maximum wait for chatAndWait, 1000-300000 ms. Defaults to 120000." },
         task: { type: "string", description: "Prompt for createTask." },
         title: { type: "string", description: "Optional title for createTask." },
