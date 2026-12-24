@@ -16,7 +16,7 @@ This repository is one of **three companion plugins for DeepSeek Harness** maint
 
 Coordination uses optional DSH host services, not hard dependencies: the companion panel works without a pet; without Memory Book, chat still works but relationship-memory capture reports unavailable; the pet keeps its native path when no companion profile matches; Memory Book also works independently. For the full stack, enable all three and use the same id for the pet and its companion profile (for example `main`).
 
-Verified compatible versions: `dsh-companion 0.5.0` + `dsh-memory-book 3.7.2` + `dsh-pet-companion 0.4.14-companion.7` on DSH `0.4.0-alpha.1`. The `.7` pet fork excludes `origin: "side"` companion threads from work-status tracking and system notifications; see [Live validation](#live-validation). See the [pet adapter notes](https://github.com/ZJ136/dsh-pet-companion/blob/main/dsh-pet/COMPANION-ADAPTER.md), [Memory Book](https://github.com/ZJ136/dsh-memory-book#readme), and the [API contract](https://github.com/ZJ136/dsh-companion/blob/main/docs/API.md).
+Verified compatible versions: `dsh-companion 0.5.0` + `dsh-memory-book 3.7.2` + `dsh-pet-companion 0.4.14-companion.8` on DSH `0.4.0-alpha.1`. The `.7` pet fork excludes `origin: "side"` companion threads from work-status tracking and system notifications; see [Live validation](#live-validation). See the [pet adapter notes](https://github.com/ZJ136/dsh-pet-companion/blob/main/dsh-pet/COMPANION-ADAPTER.md), [Memory Book](https://github.com/ZJ136/dsh-memory-book#readme), and the [API contract](https://github.com/ZJ136/dsh-companion/blob/main/docs/API.md).
 
 ## What is in this MVP
 
