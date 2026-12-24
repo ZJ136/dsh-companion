@@ -2,7 +2,7 @@
 
 Companion plugin for DeepSeek Harness: local persona profiles, persistent panel-only daily chat, separate visible work sessions, image input, and whispers that can become memories when the owner answers them. The Host layer is shared by the bundled panel and the dsh-pet fork through `ctx.companion`.
 
-Version 0.5.1 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
+Version 0.5.2 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
 
 ## DSH companion plugin suite — designed to work together
 
@@ -16,7 +16,7 @@ This repository is one of **three companion plugins for DeepSeek Harness** maint
 
 Coordination uses optional DSH host services, not hard dependencies: the companion panel works without a pet; without Memory Book, chat still works but relationship-memory capture reports unavailable; the pet keeps its native path when no companion profile matches; Memory Book also works independently. For the full stack, enable all three and use the same id for the pet and its companion profile (for example `main`).
 
-Verified compatible versions: `dsh-companion 0.5.1` + `dsh-memory-book 3.7.3` + `dsh-pet-companion 0.4.14-companion.8` on DSH `0.4.0-alpha.1`. The `.7` pet fork excludes `origin: "side"` companion threads from work-status tracking and system notifications; see [Live validation](#live-validation). See the [pet adapter notes](https://github.com/ZJ136/dsh-pet-companion/blob/main/dsh-pet/COMPANION-ADAPTER.md), [Memory Book](https://github.com/ZJ136/dsh-memory-book#readme), and the [API contract](https://github.com/ZJ136/dsh-companion/blob/main/docs/API.md).
+Verified compatible versions: `dsh-companion 0.5.2` + `dsh-memory-book 3.7.3` + `dsh-pet-companion 0.4.14-companion.8` on DSH `0.4.0-alpha.1`. The `.7` pet fork excludes `origin: "side"` companion threads from work-status tracking and system notifications; see [Live validation](#live-validation). See the [pet adapter notes](https://github.com/ZJ136/dsh-pet-companion/blob/main/dsh-pet/COMPANION-ADAPTER.md), [Memory Book](https://github.com/ZJ136/dsh-memory-book#readme), and the [API contract](https://github.com/ZJ136/dsh-companion/blob/main/docs/API.md).
 
 ## What is in this MVP
 
@@ -44,8 +44,8 @@ Verified compatible versions: `dsh-companion 0.5.1` + `dsh-memory-book 3.7.3` + 
 - Whisper generation and memory lifecycle
   - a small one-shot `ctx.llm.stream` call with a persona/whisper prompt, a 30-second timeout and caller cancellation; no tiny max-token cap truncates reasoning models, and `reasoningEffort: off` is sent only when the model advertises it
   - no tools are offered to this call; generation alone never writes a long-term fact
-  - successful whispers are recorded and shown in chat; regular/manual whispers wait for a reply for a configurable window (default 15 minutes), while dream talk is marked non-promotable. In the companion panel the owner explicitly chooses “回这一句” before a message is treated as that reply
-  - a timely owner reply binds to the whisper, saves an active pet-scoped relationship event in Memory Book, and conservatively extracts durable preference/fact candidates only from the owner’s words; explicit “记住/remember” replies become active notes
+  - successful whispers are recorded and shown in chat; regular/manual whispers wait for a reply for a configurable window (default 15 minutes), while dream talk is marked non-promotable. In the companion panel the owner explicitly chooses “回这一句” before a message is treated as that reply. A new whisper no longer cancels older awaiting ones: up to six awaiting whispers per companion coexist for their full individual reply windows, and only overflow beyond that cap expires the oldest. With the pet’s default five-minute periodic whisper and the companion’s fifteen-minute window, the latest three opportunities remain answerable instead of the previous one being cut to about five minutes.
+  - a timely owner reply binds to the whisper, saves an active pet-scoped relationship event in Memory Book, and conservatively extracts durable preference/fact candidates only from the owner’s words; explicit “记住/remember” replies become active notes. The owner may explicitly answer an older awaiting whisper still inside its window; once one reply is accepted, sibling awaiting whispers expire so a later ordinary message cannot be misattributed to them. Captured relationship memories live independently of the raw whisper log and follow Memory Book retention.
   - optional explicit model or DSH default model; character limit and in-memory throttle
   - optional `instruction` for callers that need a different short prompt (for example dsh-pet sleep talk); context stays bounded and is explicitly background
 - External ports

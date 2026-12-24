@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+
+- Balance whisper frequency with relationship-memory capture. A new promotable whisper no longer expires all earlier awaiting whispers; up to six awaiting whispers per companion coexist through their own full `replyWindowMs` (overflow expires the oldest). With the pet’s default five-minute periodic whisper and the default fifteen-minute window, the last three chances stay answerable.
+- An explicitly selected older awaiting whisper can still be answered. Once one reply is accepted, sibling awaiting whispers expire at that moment, preventing later ordinary chat from accidentally binding to an old whisper. Relationship memories remain independent of the raw whisper log and keep Memory Book retention.
+- Regression tests: 36 companion tests pass, covering overlapping windows, the six-whisper cap, explicit older-whisper reply, one-memory-per-burst capture, and no stale binding afterward.
+
 ## 0.5.1
 
 - Companion panel transcript now opens at the newest message, automatically follows a newly sent message and replies, and repositions to the latest entry after switching companions or returning to the Chat tab. Messages remain in chronological order.

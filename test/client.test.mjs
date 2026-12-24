@@ -58,7 +58,7 @@ test("client bundle registers the companion dock and provides zh/en dictionaries
   assert.ok(Array.isArray(rendered.props.children));
 
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(pkg.version, "0.5.1");
+  assert.equal(pkg.version, "0.5.2");
   assert.equal(pkg.exports["./client"], "./client.js");
   assert.equal(pkg.dsh.client.platform, "web");
   assert.equal(pkg.dsh.client.immediately, true);

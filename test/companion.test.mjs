@@ -719,6 +719,43 @@ test("a reply inside the window binds to the whisper, records a pet-scoped relat
   assert.equal(memoryBook.remembered.length, 2);
 });
 
+
+test("new whispers keep earlier awaiting chances for their full reply window, bounded to six", async (t) => {
+  const h = await setup(t, { llm: fakeLlm("慢慢来，我在听。") });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", whisper: { enabled: true, minIntervalMs: 0, replyWindowMs: 900000 } });
+  const generated = [];
+  for (let i = 0; i < 7; i += 1) generated.push(await h.core.whisper("mei"));
+  const state = h.core.getLoadedState();
+  const awaiting = state.whispers.filter((item) => item.status === "awaiting");
+  assert.equal(awaiting.length, 6, "the awaiting burst is capped at six");
+  assert.equal(state.whispers.find((item) => item.id === generated[0].whisperId).status, "expired", "only overflow beyond the cap expires the oldest");
+  for (let i = 1; i < generated.length; i += 1) {
+    const record = state.whispers.find((item) => item.id === generated[i].whisperId);
+    assert.equal(record.status, "awaiting");
+    assert.equal(record.expiresAt, record.createdAt + 900000, "a later whisper does not shorten the reply window");
+  }
+});
+
+test("an owner can choose an older awaiting whisper, and one accepted reply consumes the rest of the burst", async (t) => {
+  const memoryBook = fakeMemoryBook();
+  const h = await setup(t, { memoryBook, llm: fakeLlm("今晚有点想让你多陪我说说话。") });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", whisper: { enabled: true, minIntervalMs: 0, replyWindowMs: 900000 } });
+  const first = await h.core.whisper("mei");
+  const second = await h.core.whisper("mei");
+  const third = await h.core.whisper("mei");
+  const state = h.core.getLoadedState();
+  assert.deepEqual([first, second, third].map((item) => state.whispers.find((record) => record.id === item.whisperId).status), ["awaiting", "awaiting", "awaiting"]);
+  const reply = await h.core.chatAndWait("mei", "我来回应第一句", { replyToWhisperId: first.whisperId, timeoutMs: 5000 });
+  assert.equal(reply.replyToWhisperId, first.whisperId, "an explicit reply target can select an older whisper still inside its window");
+  assert.equal(state.whispers.find((record) => record.id === first.whisperId).status, "answered");
+  assert.equal(state.whispers.find((record) => record.id === second.whisperId).status, "expired");
+  assert.equal(state.whispers.find((record) => record.id === third.whisperId).status, "expired");
+  assert.equal(memoryBook.remembered.filter((entry) => entry.kind === "event").length, 1, "one accepted reply captures one relationship memory");
+  const next = await h.core.chat("mei", "后来只是普通聊天");
+  assert.equal(next.replyToWhisperId, null, "consumed siblings cannot bind a later ordinary message");
+  assert.equal(memoryBook.remembered.filter((entry) => entry.kind === "event").length, 1);
+});
+
 test("expired whispers never bind or write memory, and an explicit null reply target suppresses auto-binding", async (t) => {
   const memoryBook = fakeMemoryBook();
   const llm = fakeLlm("夜深了。");

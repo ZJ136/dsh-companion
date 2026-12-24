@@ -13,6 +13,7 @@ export const WHISPER_REPLY_WINDOW_MS = 15 * 60 * 1000;
 export const WHISPER_REPLY_WINDOW_MIN_MS = 60 * 1000;
 export const WHISPER_REPLY_WINDOW_MAX_MS = 2 * 60 * 60 * 1000;
 const MAX_WHISPER_RECORDS = 500;
+const MAX_AWAITING_WHISPERS = 6;
 const ATTACHMENT_ID = /^sha256:[a-f0-9]{64}$/;
 const VISION_TIMEOUT_MS = 60_000;
 const VISION_MAX_CHARS = 8000;
@@ -648,6 +649,14 @@ export function createCompanionCore(options = {}) {
 
   async function captureWhisperReply(whisper, replyText, context) {
     const answeredAt = nowMs();
+    // One accepted reply consumes this whisper burst. Older and newer siblings stop waiting so a
+    // later ordinary message cannot be misread as a reply to another old whisper.
+    for (const other of state.whispers) {
+      if (other.companionId === whisper.companionId && other.id !== whisper.id && other.status === "awaiting") {
+        other.status = "expired";
+        other.expiredAt = answeredAt;
+      }
+    }
     whisper.status = "answered";
     whisper.answeredAt = answeredAt;
     whisper.replyText = replyText;
@@ -1024,7 +1033,15 @@ export function createCompanionCore(options = {}) {
     const spoken = clip(text, maxChars);
     const kind = options2 && (options2.kind === "whisper" || options2.kind === "manual" || options2.kind === "sleep-talk") ? options2.kind : "manual";
     const promotable = kind !== "sleep-talk" && w.memoryEnabled !== false;
-    for (const existing of state.whispers) { if (existing.companionId === cleanId && existing.status === "awaiting") { existing.status = "expired"; existing.expiredAt = generatedAt; } }
+    // Keep earlier awaiting whispers for their full reply window. Only when the bounded burst
+    // overflows do the oldest slots expire; a new whisper no longer truncates the previous one
+    // to the generation interval. Answered/non-promotable whispers never consume a slot.
+    if (promotable) {
+      await expireWhispers(generatedAt);
+      const awaiting = state.whispers.filter((existing) => existing.companionId === cleanId && existing.status === "awaiting");
+      const overflow = Math.max(0, awaiting.length - (MAX_AWAITING_WHISPERS - 1));
+      for (const existing of awaiting.slice(0, overflow)) { existing.status = "expired"; existing.expiredAt = generatedAt; }
+    }
     const record = { id: "whisp_" + randomUUID(), companionId: cleanId, text: spoken, kind, createdAt: generatedAt, shownAt: generatedAt, expiresAt: promotable ? generatedAt + w.replyWindowMs : null, status: promotable ? "awaiting" : "archived", provider, model, maxChars, replyText: null, answeredAt: null, memoryIds: [] };
     state.whispers.push(record);
     if (state.whispers.length > MAX_WHISPER_RECORDS) state.whispers.splice(0, state.whispers.length - MAX_WHISPER_RECORDS);
