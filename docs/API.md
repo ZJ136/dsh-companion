@@ -30,7 +30,7 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 | `syncPresets` | — | re-registers dynamic presets from the store |
 | `dispose` | — | unregisters all dynamic presets |
 
-`companion_start_task` is an agent tool, not a service method. Its parameters are `task` (required), `title`, and `companionId` only; preset and cwd are deliberately not model inputs. It calls `createTask({ ..., source: "agent" })`, which uses the companion's configured `taskPreset` and `cwd` (then `config.defaultTaskPreset`). If `companionId` is omitted it tries the current session's `companion-*` preset, then the only profile, then `config.defaultCompanionId`, then creates a companion-less task with `standard`. When the companion has no `cwd`, the tool passes the calling session's `header.cwd` as a fallback; `createTask` itself does not inspect caller context. The trusted HTTP/management port may still pass an explicit `preset`/`cwd` after user configuration.
+`companion_start_task` is an agent tool, not a service method. Its parameters are `task` (required), `title`, and `companionId` only; preset and cwd are deliberately not model inputs. The tool is reserved for explicit owner requests to get something done (files, commands, project inspection, long multi-step work or an artifact); casual chat, explanations, memory operations, whisper replies and hypothetical discussion stay in the companion. Ambiguous requests ask first. `title` is recommended; if omitted, `createTask` derives a short title from the brief. It calls `createTask({ ..., source: "agent" })`, which uses the companion's configured `taskPreset` and `cwd` (then `config.defaultTaskPreset`). If `companionId` is omitted it tries the current session's `companion-*` preset, then the only profile, then `config.defaultCompanionId`, then creates a companion-less task with `standard`. When the companion has no `cwd`, the tool passes the calling session's `header.cwd` as a fallback; `createTask` itself does not inspect caller context. The trusted HTTP/management port may still pass an explicit `preset`/`cwd` after user configuration.
 
 `companion_manage` is an administrative agent tool that mirrors `handleAction` for setup and integration checks (actions: health, listModels, list/get/save/remove companion, get/reset conversation, chat, chatAndWait, createTask, listTasks, cancel, whisper). It is registered in the Host tool registry but deliberately absent from `COMPANION_CHAT_TOOLS`. It returns a JSON string of the action result.
 
@@ -49,7 +49,7 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 | `getConversation` | `{ action, companionId }` | `conversation` or null |
 | `resetConversation` | `{ action, companionId }` | `reset` |
 | `getTranscript` | `{ action, companionId, limit?, before? }` | paged `messages`, `sessions`, `conversation`, `sources`, `hasMore`, `olderCursor`, `warnings` |
-| `chat` | `{ action, companionId, text, cwd?, images?, replyToWhisperId? }` | accepted session/request ids, `replyToWhisperId`, `imageDelivery` (`none` / `native` / `vision` / `text-only`), plus `imageModel` or `imageError` when applicable |
+| `chat` | `{ action, companionId, text, cwd?, images?, replyToWhisperId? }` | accepted session/request ids, `surface` (`panel` or fallback `session`), `createdSession`, `replyToWhisperId`, `imageDelivery` (`none` / `native` / `vision` / `text-only`), plus `imageModel` or `imageError` when applicable |
 | `chatAndWait` | `{ action, companionId, text, timeoutMs?, cwd?, images?, replyToWhisperId? }` | accepted ids plus `reply` |
 | `createTask` | `{ action, companionId?, task, title?, preset?, cwd? }` | new `sessionId` and metadata |
 | `listTasks` | `{ action, companionId?, limit? }` | `tasks` |
@@ -89,6 +89,14 @@ Changing name, description, persona, or instructions drops the stored conversati
 `createTask` is also callable from the trusted HTTP/management port with explicit `preset`/`cwd`; the agent tool does not expose those fields.
 
 `createTask` uses `sessionController.create({ agentPreset, cwd? })`, optionally `rename`, then `prompt` with a fresh request id. It records metadata only (no prompt body) in the local store; at most 200 task records are retained. The new session is a normal top-level DSH session, visible in the session list and independently stoppable. It is not a subagent child.
+
+## 0.5.0 panel-only daily threads
+
+- A companion conversation record has `{ sessionId, presetId, createdAt, surface }`. `surface: "panel"` means the agent runs in a DSH `origin: "side"` Session created through `ctx.agents.create` with the companion preset mounted in setup; `surface: "session"` is the compatibility fallback when private threads are unavailable. A migrated record may also carry `parentSessionId` for diagnostics, and its transcript already includes the copied history, so the old source is not added to `conversationHistory` on a successful fork.
+- `chat`/`chatAndWait` create a panel thread for a new mapping, reuse it on later messages, and report `surface` alongside `createdSession`. A legacy mapping without `surface` is migrated on its next message: `sessionController.forkSession(sourceId, plan)` uses `{ cut: { kind: "latest-completed-turn" }, meta: { origin: "side", parentSession: sourceId } }`; the new side child becomes current and the source is archived through `workspaceRegistry.archiveSession` (best effort). If forking fails, a blank hidden child becomes current and the legacy source is pushed into `conversationHistory`, so the panel still reads both the old transcript and new turns.
+- `resetConversation` archives the current record in `conversationHistory` and expires awaiting whispers; legacy top-level records are also archived from the normal DSH sidebar. Hidden panel records are not archived in the DSH workspace, because DSH already excludes side-origin sessions from sidebar rows and search. They are still real persisted local Session logs and are not an ephemeral or encrypted channel.
+- Work sessions are unchanged at the session layer: `createTask` still calls `sessionController.create`, which makes a normal visible top-level Session. The Client opens a task via the optional `uiWorkspace.openSession(sessionId)` service and refreshes `listTasks` after a completed chat.
+- `health.services` now also reports `agents` and `workspaceRegistry` availability. The new `surface` field is additive; clients that ignore it retain their previous behavior.
 
 ## Errors and guarantees
 

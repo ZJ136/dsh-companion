@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
         'dock.label': '伴侣',
         'dock.tooltip': '伴侣：管理人格、对话与碎碎念',
         'panel.title': '伴侣',
-        'panel.subtitle': '人格档案、DSH 会话对话与碎碎念',
+        'panel.subtitle': '人格档案、只在伴侣内显示的日常对话与碎碎念',
         'close': '关闭',
         'tabs.label': '伴侣面板视图',
         'tabs.profiles': '伴侣档案',
@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
         'loadFailed': '加载伴侣失败：{error}',
         'genericError': '操作失败：{error}',
         'empty.title': '还没有伴侣',
-        'empty.body': '创建一个 companion 档案，就能开始聊天。它会拥有独立的 DSH 会话、人格 preset 和 affect owner。',
+        'empty.body': '创建一个 companion 档案，就能开始聊天。它会拥有只在伴侣里显示的持久对话、人格 preset 和 affect owner。',
         'new': '新建伴侣',
         'profiles.heading': '伴侣档案',
         'profiles.empty': '还没有档案。',
@@ -69,8 +69,8 @@ window.__ModuleLoader__.load({
         'chat.whispering': '正在想…',
         'chat.whisperNote': '碎碎念会出现在对话里；有效时间内回应后会保存关系回忆，长期事实先进入回忆册候选。',
         'chat.whisperNoteDisabled': '碎碎念会出现在对话里；这个伴侣已关闭碎碎念记忆，回应只会是普通聊天。',
-        'chat.sessionCurrent': '当前绑定',
-        'chat.sessionArchived': '历史会话',
+        'chat.sessionCurrent': '当前对话',
+        'chat.sessionArchived': '历史对话',
         'chat.whisperCreated': '刚刚小声说了一句，已经放进对话里。',
         'chat.whisperAwaiting': '等你回应',
         'chat.whisperAwaitingUntil': '等你回应 · {time} 前有效',
@@ -83,12 +83,13 @@ window.__ModuleLoader__.load({
         'chat.cancelReply': '改为普通聊天',
         'chat.replyWhisper': '回这一句',
         'chat.replyTag': '你 · 回应碎碎念',
-        'chat.legacyNote': '较早的记录来自旧桌宠存档，只读展示；新的对话统一保存在伴侣会话。',
+        'chat.legacyNote': '较早的记录来自旧桌宠存档，只读展示；新的对话保存在伴侣的对话记录里。',
         'chat.loadOlder': '加载更早的记录',
         'chat.loadingOlder': '正在加载更早记录…',
-        'chat.binding': '当前绑定会话：{session}',
-        'chat.noBinding': '还没有绑定会话；发送第一条消息后会创建。',
-        'chat.savedSessions': '包含 {count} 段已保存会话',
+        'chat.binding': '日常对话只保存在伴侣面板，不会出现在 DSH 会话列表；需要动手的工作会另开工作会话。',
+        'chat.visibleThread': '当前环境不支持面板专用对话，这段聊天暂时沿用普通 DSH 会话。',
+        'chat.noBinding': '还没有日常对话；发送第一条消息后会开始。',
+        'chat.savedSessions': '包含 {count} 段历史对话',
         'chat.tasks': '托付出去的任务',
         'chat.taskPreset': '{preset} · {time}',
         'chat.imageAlt': '对话图片 {index}',
@@ -99,14 +100,15 @@ window.__ModuleLoader__.load({
         'chat.whisperThrottled': '刚刚已经说过一句碎碎念了，约 {seconds} 秒后再试。',
         'chat.noCompanion': '先创建一个伴侣再开始对话。',
         'chat.reset': '开始新对话',
-        'chat.resetDone': '下一条消息会开启一个新会话。',
+        'chat.resetDone': '下一条消息会开启一段新的日常对话。',
         'chat.you': '你',
         'chat.companion': '伴侣',
         'chat.whisperLabel': '碎碎念',
         'chat.noReply': '伴侣没有返回文本回复。',
         'chat.timeout': '等待超时，回复可能稍后出现。',
         'chat.error': '发送失败：{error}',
-        'chat.note': '对话使用伴侣自己的 DSH 会话：有记忆、affect 和任务派发能力。',
+        'chat.note': '日常对话会保留人格、记忆和 affect；需要实际动手时，它会交给独立的工作会话。',
+        'chat.openTask': '打开工作会话',
         'chat.session': '会话 {session}',
         'chat.waiting': '等它想一想…',
       },
@@ -114,7 +116,7 @@ window.__ModuleLoader__.load({
         'dock.label': 'Companion',
         'dock.tooltip': 'Companions: personas, chat, and whispers',
         'panel.title': 'Companion',
-        'panel.subtitle': 'Persona profiles, DSH session chat, and whispers',
+        'panel.subtitle': 'Persona profiles, panel-only daily chat, and whispers',
         'close': 'Close',
         'tabs.label': 'Companion panel views',
         'tabs.profiles': 'Profiles',
@@ -123,7 +125,7 @@ window.__ModuleLoader__.load({
         'loadFailed': 'Could not load companions: {error}',
         'genericError': 'Action failed: {error}',
         'empty.title': 'No companions yet',
-        'empty.body': 'Create a companion profile to start chatting. It gets its own DSH session, persona preset, and affect owner.',
+        'empty.body': 'Create a companion profile to start chatting. It gets a persistent panel-only conversation, persona preset, and affect owner.',
         'new': 'New companion',
         'profiles.heading': 'Companion profiles',
         'profiles.empty': 'No profiles yet.',
@@ -171,8 +173,8 @@ window.__ModuleLoader__.load({
         'chat.whispering': 'Thinking…',
         'chat.whisperNote': 'Whispers appear in chat. A reply inside the window becomes a relationship memory; durable facts start as Memory Book candidates.',
         'chat.whisperNoteDisabled': 'Whispers appear in chat. Whisper memory is off for this companion, so replies remain ordinary chat.',
-        'chat.sessionCurrent': 'Current binding',
-        'chat.sessionArchived': 'Saved conversation',
+        'chat.sessionCurrent': 'Current conversation',
+        'chat.sessionArchived': 'Earlier conversation',
         'chat.whisperCreated': 'A quiet thought was just added to the conversation.',
         'chat.whisperAwaiting': 'Waiting for your reply',
         'chat.whisperAwaitingUntil': 'Waiting for your reply · valid until {time}',
@@ -185,12 +187,13 @@ window.__ModuleLoader__.load({
         'chat.cancelReply': 'Just chat instead',
         'chat.replyWhisper': 'Reply to this',
         'chat.replyTag': 'You · replying to a whisper',
-        'chat.legacyNote': 'Older entries are read-only history from the former pet archive; new conversation is stored in the companion session.',
+        'chat.legacyNote': 'Older entries are read-only history from the former pet archive; new conversation is stored in the companion transcript.',
         'chat.loadOlder': 'Load earlier records',
         'chat.loadingOlder': 'Loading earlier records…',
-        'chat.binding': 'Bound session: {session}',
-        'chat.noBinding': 'No bound session yet. The first message will create one.',
-        'chat.savedSessions': '{count} saved session(s) included',
+        'chat.binding': 'Daily chat stays in the companion panel and never appears in the DSH session list; work that needs action gets its own work session.',
+        'chat.visibleThread': 'Panel-only chat is unavailable in this environment, so this conversation temporarily uses an ordinary DSH session.',
+        'chat.noBinding': 'No daily conversation yet. The first message will start one.',
+        'chat.savedSessions': '{count} earlier conversation(s) included',
         'chat.tasks': 'Delegated tasks',
         'chat.taskPreset': '{preset} · {time}',
         'chat.imageAlt': 'Conversation image {index}',
@@ -201,14 +204,15 @@ window.__ModuleLoader__.load({
         'chat.whisperThrottled': 'A whisper was just generated; try again in about {seconds} seconds.',
         'chat.noCompanion': 'Create a companion before chatting.',
         'chat.reset': 'New conversation',
-        'chat.resetDone': 'The next message will start a new session.',
+        'chat.resetDone': 'The next message will start a fresh daily conversation.',
         'chat.you': 'You',
         'chat.companion': 'Companion',
         'chat.whisperLabel': 'Whisper',
         'chat.noReply': 'The companion returned no text reply.',
         'chat.timeout': 'Timed out waiting for a reply.',
         'chat.error': 'Send failed: {error}',
-        'chat.note': 'Chat runs in the companion’s own DSH session with memory, affect, and task dispatch.',
+        'chat.note': 'Daily chat keeps the persona, memory and affect; work that needs action goes to a separate work session.',
+        'chat.openTask': 'Open work session',
         'chat.session': 'session {session}',
         'chat.waiting': 'Waiting for it to think…',
       },
@@ -279,7 +283,9 @@ window.__ModuleLoader__.load({
       '.dsh-companion-reply-chip > span { min-width: 0; overflow-wrap: anywhere; }',
       '.dsh-companion-tasks { border-top: 1px solid var(--dsw-alias-border-l2); padding-top: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }',
       '.dsh-companion-tasks summary { cursor: pointer; }',
-      '.dsh-companion-task { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; color: var(--dsw-alias-label-primary); }',
+      '.dsh-companion-task { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; color: var(--dsw-alias-label-primary); }',
+      '.dsh-companion-task-main { display: flex; flex-direction: column; min-width: 0; }',
+      '.dsh-companion-task-main > span { overflow-wrap: anywhere; }',
       '.dsh-companion-task small { color: var(--dsw-alias-label-secondary); white-space: nowrap; }',
       '.dsh-companion-message.is-pending { opacity: .62; }',
       '.dsh-companion-chat-form { display: flex; gap: 8px; align-items: flex-end; }',
@@ -408,6 +414,16 @@ window.__ModuleLoader__.load({
 
       function say(message) { setNotice(message); setError(''); }
       function clearMessages() { setError(''); setNotice(''); }
+      function workSessionNavigator() {
+        try { const service = host && typeof host.get === 'function' ? host.get('uiWorkspace') : null; if (service && typeof service.openSession === 'function') return service; } catch { /* optional navigation service */ }
+        try { return host && host.uiWorkspace && typeof host.uiWorkspace.openSession === 'function' ? host.uiWorkspace : null; } catch { return null; }
+      }
+      function openTaskSession(sessionId) {
+        const workspace = workSessionNavigator();
+        if (!workspace) return;
+        setOpen(false);
+        try { workspace.openSession(sessionId); } catch { /* navigation failure leaves the panel usable */ }
+      }
       function showError(prefixKey, err) {
         const message = err && err.message ? err.message : String(err || '');
         setError(t(prefixKey, { error: message }));
@@ -605,10 +621,10 @@ window.__ModuleLoader__.load({
           setReplyToId(null);
           setPendingText('');
           const ok = await loadTranscript(companionId, { limit: 500 });
+          await loadTasks(companionId);
           if (ok) {
             if (data.timedOut) say(t('chat.timeout'));
             else if (!(typeof data.reply === 'string' && data.reply.trim())) say(t('chat.noReply'));
-            else if (data.sessionId) say(t('chat.session', { session: data.sessionId }));
           }
         } catch (err) {
           setPendingText('');
@@ -825,9 +841,10 @@ window.__ModuleLoader__.load({
       const sessionList = savedSessions.length > 0 ? h('details', { className: 'dsh-companion-tasks' },
         h('summary', null, t('chat.savedSessions', { count: savedSessions.length })),
         savedSessions.slice().reverse().map((session) => h('div', { className: 'dsh-companion-task', key: session.sessionId },
-          h('span', null, (conversation && session.sessionId === conversation.sessionId ? t('chat.sessionCurrent') : t('chat.sessionArchived')) + ' · ' + session.sessionId),
+          h('span', null, conversation && session.sessionId === conversation.sessionId ? t('chat.sessionCurrent') : t('chat.sessionArchived')),
           h('small', null, Number.isFinite(session.createdAt) ? new Date(session.createdAt).toLocaleDateString() : ''))),
       ) : null;
+      const canOpenWorkSession = !!workSessionNavigator();
       const chatBody = companions.length === 0
         ? h('div', { className: 'dsh-companion-empty' },
             h('p', { className: 'dsh-companion-empty-title' }, t('empty.title')),
@@ -844,7 +861,7 @@ window.__ModuleLoader__.load({
                 h('button', { type: 'button', className: 'dsh-companion-btn', disabled: !selectedId || busy !== '', onClick: () => { void whisper(); } }, busy === 'whisper' ? t('chat.whispering') : t('chat.whisper')),
                 h('button', { type: 'button', className: 'dsh-companion-btn', disabled: !selectedId || busy !== '', onClick: () => { void resetChat(); } }, t('chat.reset')),
               )),
-            h('p', { className: 'dsh-companion-hint' }, conversation ? t('chat.binding', { session: conversation.sessionId }) : t('chat.noBinding')),
+            h('p', { className: 'dsh-companion-hint' }, !conversation ? t('chat.noBinding') : conversation.surface === 'panel' ? t('chat.binding') : t('chat.visibleThread')),
             sessionList,
             h('p', { className: 'dsh-companion-hint' }, t('chat.note')),
             legacyCount > 0 ? h('p', { className: 'dsh-companion-hint' }, t('chat.legacyNote')) : null,
@@ -858,8 +875,10 @@ window.__ModuleLoader__.load({
             tasks.length > 0 ? h('details', { className: 'dsh-companion-tasks' },
               h('summary', null, t('chat.tasks') + ' (' + tasks.length + ')'),
               tasks.map((task) => h('div', { className: 'dsh-companion-task', key: task.sessionId },
-                h('span', null, task.title || task.sessionId),
-                h('small', null, t('chat.taskPreset', { preset: task.preset || 'standard', time: new Date(task.createdAt).toLocaleDateString() })))),
+                h('div', { className: 'dsh-companion-task-main' },
+                  h('span', null, task.title || task.sessionId),
+                  h('small', null, t('chat.taskPreset', { preset: task.preset || 'standard', time: new Date(task.createdAt).toLocaleDateString() }))),
+                canOpenWorkSession ? h('button', { type: 'button', className: 'dsh-companion-link-btn', onClick: () => { openTaskSession(task.sessionId); } }, t('chat.openTask')) : null)),
             ) : null,
             activeReply ? h('div', { className: 'dsh-companion-reply-chip' },
               h('span', null, t('chat.replyingTo', { text: activeReply.text })),

@@ -40,16 +40,40 @@ function fakeSessionController() {
 
 function fakeAgentPresets() {
   const registered = [];
+  const mounted = [];
   return {
-    registered,
+    registered, mounted,
     async register(definition) {
       registered.push(definition);
       const dispose = async () => { dispose.disposed = true; };
       dispose.disposed = false;
       return dispose;
     },
+    async mount(agentCtx, presetId) { mounted.push({ agentCtx, presetId }); return { id: presetId }; },
     async list() { return registered.map((item) => ({ id: item.id, name: item.name })); },
     presetForSession(session) { return session && session.presetId ? session.presetId : null; },
+  };
+}
+
+function fakeAgents() {
+  let counter = 0;
+  const calls = [];
+  return {
+    calls,
+    async create(options) {
+      calls.push(options);
+      const sessionId = "panel-test-" + (++counter);
+      if (typeof options.setup === "function") await options.setup({}, { id: sessionId });
+      return { agent: { id: sessionId }, async dispose() {} };
+    },
+  };
+}
+
+function fakeWorkspaceRegistry() {
+  const archived = [];
+  return {
+    archived,
+    async archiveSession(sessionId) { archived.push(sessionId); },
   };
 }
 
@@ -69,6 +93,8 @@ function makeHarness(options = {}) {
   const services = {
     sessionController: options.sessionController || fakeSessionController(),
     agentPresets: options.agentPresets || fakeAgentPresets(),
+    ...(options.agents ? { agents: options.agents } : {}),
+    ...(options.workspaceRegistry ? { workspaceRegistry: options.workspaceRegistry } : {}),
     llm: options.llm || fakeLlm("今天的风很适合发呆。"),
     agentDefaultModel: options.agentDefaultModel || { currentSelection() { return { provider: "test-provider", model: "test-model", reasoningEffort: "low" }; } },
     ...(options.memoryBook ? { memoryBook: options.memoryBook } : {}),
@@ -166,6 +192,7 @@ test("chat registers a persona preset, reuses its session, and resets after a pe
   assert.equal(first.accepted, true);
   assert.equal(first.createdSession, true);
   assert.equal(first.sessionId, "session-test-1");
+  assert.equal(first.surface, "session");
   assert.equal(first.presetId, "companion-mei");
   assert.equal(first.owner, "persona:companion-mei");
   const second = await h.core.chat("mei", "再聊聊");
@@ -187,6 +214,130 @@ test("chat registers a persona preset, reuses its session, and resets after a pe
   const third = await h.core.chat("mei", "重新开始");
   assert.equal(third.createdSession, true);
   assert.equal(third.sessionId, "session-test-2");
+});
+
+
+test("daily chat uses a persistent panel-only side thread while work tasks open ordinary sessions", async (t) => {
+  const agents = fakeAgents();
+  const presets = fakeAgentPresets();
+  const controller = fakeSessionController();
+  const registry = fakeWorkspaceRegistry();
+  const h = await setup(t, { agents, agentPresets: presets, sessionController: controller, workspaceRegistry: registry });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "陪伴型角色", taskPreset: "standard", cwd: h.dir });
+  const first = await h.core.chat("mei", "今天有点累。");
+  assert.equal(first.accepted, true);
+  assert.equal(first.createdSession, true);
+  assert.equal(first.surface, "panel");
+  assert.equal(first.sessionId, "panel-test-1");
+  assert.equal(agents.calls.length, 1);
+  const options = agents.calls[0];
+  assert.equal(options.meta.origin, "side");
+  assert.equal(options.meta.agentPreset, "companion-mei");
+  assert.equal(options.meta.cwd, h.dir);
+  assert.equal(options.meta.parentSession, undefined);
+  assert.equal(typeof options.agentOptions.provider, "string");
+  assert.equal(options.agentOptions.reasoningEffort, "low");
+  assert.deepEqual(presets.mounted.map((item) => item.presetId), ["companion-mei"]);
+  assert.equal(controller.calls.filter((call) => call.type === "create").length, 0);
+  const prompts = controller.calls.filter((call) => call.type === "prompt");
+  assert.equal(prompts.length, 1);
+  assert.equal(prompts[0].request.sessionId, "panel-test-1");
+  assert.equal((await h.core.getConversation("mei")).conversation.surface, "panel");
+  const second = await h.core.chat("mei", "再陪我聊一会儿。");
+  assert.equal(second.sessionId, "panel-test-1");
+  assert.equal(second.createdSession, false);
+  assert.equal(agents.calls.length, 1);
+  assert.equal(controller.calls.filter((call) => call.type === "create").length, 0);
+  const task = await h.core.createTask({ companionId: "mei", task: "帮我检查工作区并修复测试", title: "修复测试" });
+  assert.equal(task.sessionId, "session-test-1");
+  const creates = controller.calls.filter((call) => call.type === "create");
+  assert.equal(creates.length, 1);
+  assert.equal(creates[0].request.agentPreset, "standard");
+  assert.equal(creates[0].request.cwd, h.dir);
+  assert.equal(agents.calls.length, 1);
+  assert.deepEqual(registry.archived, []);
+  assert.equal(h.core.getLoadedState().tasks[0].sessionId, "session-test-1");
+  const transcript = await h.core.getTranscript({ companionId: "mei" });
+  assert.equal(transcript.conversation.surface, "panel");
+  assert.equal(transcript.sessions[0].sessionId, "panel-test-1");
+  const taskTool = h.tools.get(COMPANION_TASK_TOOL);
+  assert.match(taskTool.description, /only when the owner explicitly asks/);
+  assert.match(taskTool.description, /Do not call for casual conversation/);
+  assert.match(presets.registered[0].plugins.find((item) => item.name === "@deepseek-ai/dsh-persona").config.prefix, /不要为此调用 companion_start_task/);
+  assert.match(presets.registered[0].plugins.find((item) => item.name === "@deepseek-ai/dsh-persona").config.prefix, /请求含糊时先用一句话确认/);
+});
+
+test("legacy top-level daily chat migrates to hidden history and the old source is archived", async (t) => {
+  const agents = fakeAgents();
+  const controller = fakeSessionController();
+  controller.forkSession = async (sourceId, plan) => {
+    controller.calls.push({ type: "forkSession", sourceId });
+    const chosen = await plan({ header: { id: sourceId } });
+    assert.deepEqual(chosen.meta, { origin: "side", parentSession: sourceId });
+    assert.equal(chosen.cut.kind, "latest-completed-turn");
+    return { sessionId: "session-hidden-fork-1" };
+  };
+  const registry = fakeWorkspaceRegistry();
+  const h = await setup(t, { agents, sessionController: controller, workspaceRegistry: registry });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "陪伴型角色", cwd: h.dir });
+  const state = h.core.getLoadedState();
+  state.conversations.mei = { sessionId: "session-legacy-1", presetId: "companion-mei", createdAt: 100 };
+  const result = await h.core.chat("mei", "继续刚才的话题。");
+  assert.equal(result.createdSession, true);
+  assert.equal(result.surface, "panel");
+  assert.equal(result.sessionId, "session-hidden-fork-1");
+  assert.equal(controller.calls.filter((call) => call.type === "forkSession").length, 1);
+  assert.equal(agents.calls.length, 0);
+  assert.deepEqual(registry.archived, ["session-legacy-1"]);
+  assert.equal(state.conversationHistory.mei, undefined);
+  const conversation = (await h.core.getConversation("mei")).conversation;
+  assert.equal(conversation.surface, "panel");
+  assert.equal(conversation.parentSessionId, "session-legacy-1");
+  const prompt = controller.calls.find((call) => call.type === "prompt");
+  assert.equal(prompt.request.sessionId, "session-hidden-fork-1");
+});
+
+test("legacy chat migration falls back to a blank hidden thread without losing its visible history", async (t) => {
+  const agents = fakeAgents();
+  const controller = fakeSessionController();
+  controller.forkSession = async () => { throw new Error("session/fork-unavailable"); };
+  const registry = fakeWorkspaceRegistry();
+  const h = await setup(t, { agents, sessionController: controller, workspaceRegistry: registry });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "陪伴型角色", cwd: h.dir });
+  const state = h.core.getLoadedState();
+  state.conversations.mei = { sessionId: "session-legacy-1", presetId: "companion-mei", createdAt: 100 };
+  const result = await h.core.chat("mei", "我们继续。");
+  assert.equal(result.createdSession, true);
+  assert.equal(result.surface, "panel");
+  assert.equal(result.sessionId, "panel-test-1");
+  assert.equal(agents.calls.length, 1);
+  assert.equal(agents.calls[0].meta.origin, "side");
+  assert.equal(agents.calls[0].meta.parentSession, "session-legacy-1");
+  assert.equal(state.conversationHistory.mei.length, 1);
+  assert.equal(state.conversationHistory.mei[0].sessionId, "session-legacy-1");
+  assert.deepEqual(registry.archived, ["session-legacy-1"]);
+  const transcript = await h.core.getTranscript({ companionId: "mei" });
+  assert.deepEqual(transcript.sessions.map((item) => item.sessionId), ["session-legacy-1", "panel-test-1"]);
+});
+
+test("starting a new daily conversation replaces the hidden thread and archives it only in companion history", async (t) => {
+  const agents = fakeAgents();
+  const controller = fakeSessionController();
+  const registry = fakeWorkspaceRegistry();
+  const h = await setup(t, { agents, sessionController: controller, workspaceRegistry: registry });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "陪伴型角色", cwd: h.dir });
+  assert.equal((await h.core.chat("mei", "第一段对话")).sessionId, "panel-test-1");
+  const reset = await h.core.resetConversation("mei");
+  assert.equal(reset.reset, true);
+  assert.deepEqual(registry.archived, []);
+  assert.equal(h.core.getLoadedState().conversationHistory.mei[0].sessionId, "panel-test-1");
+  assert.equal(h.core.getLoadedState().conversationHistory.mei[0].surface, "panel");
+  const next = await h.core.chat("mei", "第二段对话");
+  assert.equal(next.createdSession, true);
+  assert.equal(next.sessionId, "panel-test-2");
+  assert.equal(next.surface, "panel");
+  assert.equal(agents.calls.length, 2);
+  assert.equal(controller.calls.filter((call) => call.type === "create").length, 0);
 });
 
 test("createTask starts independent sessions and the companion_start_task tool uses the same service", async (t) => {

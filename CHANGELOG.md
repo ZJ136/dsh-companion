@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- Daily companion chat now uses one persistent **panel-only** DSH agent thread per companion. The Host creates it through `ctx.agents.create` with `meta.origin: "side"` and mounts the companion preset; DSH hides side-origin sessions from the sidebar and content search while the companion panel reads their real history. The thread still has the persona, Memory Book tools, affect owner and context. `chat`/`chatAndWait` report `surface: "panel"` or `"session"` when falling back to an ordinary session.
+- Migrate existing top-level daily chats on their next message. `sessionController.forkSession` copies completed history into a hidden side child with the same preset; the old source is archived from the normal DSH sidebar. If forking is unavailable, a blank hidden child becomes current and the old source remains in companion history so no visible transcript is lost. Resets and persona changes archive legacy sources too.
+- Separate companion talk from work more strictly. The persona prompt keeps casual conversation, emotional support, explanations, memory operations, whisper replies and hypothetical discussion in the companion thread; only explicit requests to actually do something are delegated through `companion_start_task`. Ambiguous action requests ask first; delegated briefs carry only relevant context. The tool description and default task titles were tightened, and tasks still create ordinary visible DSH sessions.
+- Companion panel: remove raw session ids from daily chat, explain the panel-only/work-session split, refresh the task list after each reply, and add an **Open work session** button wired to `uiWorkspace.openSession` for delegated tasks. Keep the existing saved-conversation history without exposing ids.
+- Regression coverage increased from 30 to 34 tests: hidden thread creation via agents/preset mount, reuse and reset, legacy fork/fallback migration and history preservation, ordinary task-session separation, prompt boundary wording, and client task-navigation wording.
+- Live DSH 0.4.0-alpha.1 verification: a temporary companion got a real reply on a newly created `origin: "side"` persisted session, reused it on the second message, and reused it after a plugin reload; its transcript projected four messages without warnings. Temporary profile/session/cache were removed and the real `main` conversation was left unchanged.
+
 ## 0.4.1
 
 - Whisper hardening: add a 30-second total timeout and propagate caller cancellation; a timed-out/aborted/error stream becomes `LLM_FAILED` with no whisper record or cooldown consumption, and the next valid call succeeds. Mirror the original pet request with a stable `sessionId`/`purpose`, no tiny `maxTokens` budget (reasoning models count thinking toward it), and `reasoningEffort: "off"` only when exact model metadata advertises `off` (explicit profile effort still wins).

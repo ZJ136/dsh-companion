@@ -50,7 +50,7 @@ test("client bundle registers the companion dock and provides zh/en dictionaries
   assert.equal(typeof registeredSlot.component, "function");
 
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(pkg.version, "0.4.1");
+  assert.equal(pkg.version, "0.5.0");
   assert.equal(pkg.exports["./client"], "./client.js");
   assert.equal(pkg.dsh.client.platform, "web");
   assert.equal(pkg.dsh.client.immediately, true);
@@ -66,6 +66,16 @@ test("client bundle registers the companion dock and provides zh/en dictionaries
   assert.equal(source.includes("setReplyDismissedId"), false);
   assert.equal(registeredLocale.dict.zh["chat.whisperNoteDisabled"].includes("普通聊天"), true);
   assert.equal(typeof registeredLocale.dict.en["chat.whisperNoteDisabled"], "string");
+
+  // Daily chat is presented as a companion-panel conversation; work sessions remain openable tasks.
+  assert.match(source, /workSessionNavigator/);
+  assert.match(source, /openTaskSession\(task\.sessionId\)/);
+  assert.match(source, /chat\.openTask/);
+  assert.equal(source.includes("else if (data.sessionId) say(t('chat.session'"), false);
+  assert.equal(registeredLocale.dict.zh["chat.binding"].includes("不会出现在 DSH 会话列表"), true);
+  assert.equal(registeredLocale.dict.en["chat.binding"].includes("never appears in the DSH session list"), true);
+  assert.equal(typeof registeredLocale.dict.zh["chat.openTask"], "string");
+  assert.equal(typeof registeredLocale.dict.en["chat.visibleThread"], "string");
 
   // Vision-model settings and truthful delivery notes must remain wired in both languages.
   assert.match(source, /action: 'listModels'/);
