@@ -261,7 +261,8 @@ test("chatAndWait reports a timeout without inventing a reply", async (t) => {
 
 test("whisper is disabled by default, uses the default or explicit model, and clips output", async (t) => {
   const llm = fakeLlm("这是一句很长很长的碎碎念，用来确认接口会按上限裁剪输出，不会把长文整段塞回给前端。");
-  const h = await setup(t, { llm });
+  llm.resolveModelInfo = async () => ({ reasoning: { efforts: [{ id: "off" }, { id: "low" }] } });
+  const h = await setup(t, { llm, agentDefaultModel: { currentSelection() { return { provider: "test-provider", model: "test-model" }; } } });
   await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "温柔、有点困。" });
   const skipped = await h.core.whisper("mei");
   assert.equal(skipped.skipped, true);
@@ -277,7 +278,12 @@ test("whisper is disabled by default, uses the default or explicit model, and cl
   assert.match(request.system, /小梅/);
   assert.match(request.system, /说话轻一点/);
   assert.match(request.messages[0].content[0].text, /窗外在下雨/);
-  assert.equal(request.maxTokens, 64);
+  assert.equal(request.maxTokens, undefined, "reasoning models must not have their visible reply truncated by a tiny token budget");
+  assert.equal(request.reasoningEffort, "off", "thinking is disabled only when the model advertises that capability");
+  assert.equal(request.sessionId, "dsh-companion");
+  assert.equal(request.purpose, "companion-whisper");
+  assert.equal(request.temperature, 1);
+  assert.ok(request.signal instanceof AbortSignal);
   await h.core.saveCompanion({ id: "mei", whisper: { provider: "custom-provider", model: "small-model", reasoningEffort: "low" } });
   const explicit = await h.core.whisper("mei");
   assert.equal(explicit.provider, "custom-provider");
@@ -287,6 +293,40 @@ test("whisper is disabled by default, uses the default or explicit model, and cl
   const throttled = await h.core.whisper("mei");
   assert.equal(throttled.skipped, true);
   assert.equal(throttled.reason, "throttled");
+});
+
+
+test("whisper cancellation and stream errors become LLM_FAILED without stale throttles or records", async (t) => {
+  let mode = "hang";
+  let calls = 0;
+  const llm = {
+    async *stream(request) {
+      calls += 1;
+      if (mode === "hang") {
+        await new Promise((resolve) => { if (request.signal.aborted) resolve(); else request.signal.addEventListener("abort", resolve, { once: true }); });
+        yield { type: "finish", reason: { kind: "aborted" } };
+        return;
+      }
+      if (mode === "error") { yield { type: "finish", reason: { kind: "error", failure: new Error("provider unavailable") } }; return; }
+      yield { type: "text-delta", index: 0, text: "重新来啦" };
+      yield { type: "finish", reason: { kind: "stop" } };
+    },
+  };
+  const h = await setup(t, { llm });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", whisper: { enabled: true, minIntervalMs: 60000 } });
+  const abort = new AbortController();
+  setTimeout(() => abort.abort(), 25);
+  await assert.rejects(() => h.core.whisper("mei", { signal: abort.signal }), (error) => error.code === "LLM_FAILED" && /whisper generation failed/.test(error.message));
+  assert.equal(calls, 1);
+  assert.equal(h.core.getLoadedState().whispers.length, 0, "cancelled generation is not recorded as a whisper");
+  mode = "error";
+  await assert.rejects(() => h.core.whisper("mei"), (error) => error.code === "LLM_FAILED" && /provider unavailable/.test(error.message));
+  assert.equal(h.core.getLoadedState().whispers.length, 0);
+  mode = "ok";
+  const recovered = await h.core.whisper("mei");
+  assert.equal(recovered.ok, true, "failures do not consume the throttle or leave the serial gate stuck");
+  assert.equal(recovered.text, "重新来啦");
+  assert.equal(calls, 3);
 });
 
 test("whisper defaults to a 60s cooldown and serializes concurrent calls", async (t) => {

@@ -97,7 +97,12 @@ Changing name, description, persona, or instructions drops the stored conversati
 - `UNAVAILABLE`: required DSH service (sessionController, agentPresets, llm, default model) missing; HTTP 503
 - `PRESET_FAILED`: DSH refused dynamic preset activation; HTTP 409
 - `STORE_CORRUPT`: unreadable or unsupported store file
-- `LLM_FAILED`: whisper stream ended in error/empty text
+- `LLM_FAILED`: whisper stream ended in error/aborted/empty text, including its 30-second internal timeout
+
+## 0.4.1 whisper and cross-plugin ownership
+
+- `whisper` has a 30-second internal deadline. A caller `signal` is combined with it and accepted by the Host service; a timeout, abort, stream error or empty response throws `LLM_FAILED` without creating a whisper record or consuming the cooldown. Requests omit a small max-token cap, carry stable `sessionId: "dsh-companion"` / `purpose: "companion-whisper"`, and only disable reasoning when exact model metadata advertises `off` (an explicit profile `reasoningEffort` takes precedence).
+- A companion-generated pet turn owns its semantic memory extraction. The pet bridge marks its successful internal result `companionManagedMemory: true`; this is not part of the public `{ok,text}` chat payload. The pet still persists its local transcript and notifies configured memory providers, while the Memory Book pet provider records only the episode for that flagged turn. Native pet turns and providers ignoring the optional hint keep their previous behavior. This prevents the same reply from producing duplicate candidates in `pet:<id>` and `user` scopes.
 
 ## 0.4.0 vision-model routing
 

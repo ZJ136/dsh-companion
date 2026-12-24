@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+- Whisper hardening: add a 30-second total timeout and propagate caller cancellation; a timed-out/aborted/error stream becomes `LLM_FAILED` with no whisper record or cooldown consumption, and the next valid call succeeds. Mirror the original pet request with a stable `sessionId`/`purpose`, no tiny `maxTokens` budget (reasoning models count thinking toward it), and `reasoningEffort: "off"` only when exact model metadata advertises `off` (explicit profile effort still wins).
+- Cross-plugin coordination: companion-generated pet replies keep their transcripts as Memory Book episodes without a second heuristic candidate/explicit-memory extraction; the fork forwards the internal ownership hint and the Memory Book pet provider honours it while retaining native-pet behavior.
+- Add `test/coordination.test.mjs`: verifies companion tool allowlist names exist in Memory Book, destructive/admin tools stay excluded, affect owner derivation matches `persona:companion-<id>`, and a real companion+Memory Book core turn produces one relationship event, one user candidate and one episode with no duplicate pet-scope candidate. The optional integration tests skip when the sibling checkout is absent.
+- Companion tests: 30 passing (28 core/client + 2 workspace coordination). Version 0.4.1.
+
 ## 0.4.0
 
 - Add optional per-companion `visionModel: { provider, model }`. Only messages with images use it; ordinary text chat keeps the companion’s current model, persona, tools, memory and session. The original dsh-pet approach is mirrored by calling `ctx.llm.stream` directly with real DSH image blocks and an auxiliary call identity.

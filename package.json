@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-companion",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Companion plugin for DSH: local personas, persistent companion transcripts, whisper-to-memory replies, image chat, and task dispatch.",
   "license": "MIT",
