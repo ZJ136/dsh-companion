@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-companion",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Companion plugin for DSH: panel-only persistent daily chat, separate visible work sessions, local personas, whisper-to-memory replies and vision-model image chat. Part of the DSH companion plugin suite with dsh-pet-companion and dsh-memory-book.",
   "license": "MIT",

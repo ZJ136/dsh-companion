@@ -14,12 +14,12 @@ test("client bundle registers the companion dock and provides zh/en dictionaries
   assert.ok(definition);
   assert.equal(definition.id, "@local/dsh-companion");
   const react = {
-    createElement: () => ({}),
+    createElement: (type, props, ...children) => ({ type, props: { ...(props || {}), children } }),
     Fragment: Symbol.for("react.fragment"),
-    useState: () => [undefined, () => {}],
+    useState: (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
     useEffect: () => {},
     useId: () => "test-id",
-    useRef: () => ({ current: null }),
+    useRef: (initial) => ({ current: initial === undefined ? null : initial }),
   };
   const plugin = definition.factory((name) => {
     if (name === "react") return react;
@@ -48,9 +48,17 @@ test("client bundle registers the companion dock and provides zh/en dictionaries
   assert.equal(registeredSlot.options.id, "companion");
   assert.equal(registeredSlot.options.locale, "dshCompanion");
   assert.equal(typeof registeredSlot.component, "function");
+  // Evaluate the component once with the fake hooks: this catches render-time
+  // ReferenceErrors (for example using a derived const in an earlier dependency array)
+  // without needing a browser DOM or executing effects.
+  const bound = registeredSlot.component({ t: (key) => key });
+  assert.equal(typeof bound.type, "function");
+  const rendered = bound.type(bound.props);
+  assert.equal(rendered.type, react.Fragment);
+  assert.ok(Array.isArray(rendered.props.children));
 
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(pkg.version, "0.5.0");
+  assert.equal(pkg.version, "0.5.1");
   assert.equal(pkg.exports["./client"], "./client.js");
   assert.equal(pkg.dsh.client.platform, "web");
   assert.equal(pkg.dsh.client.immediately, true);
@@ -76,6 +84,13 @@ test("client bundle registers the companion dock and provides zh/en dictionaries
   assert.equal(registeredLocale.dict.en["chat.binding"].includes("never appears in the DSH session list"), true);
   assert.equal(typeof registeredLocale.dict.zh["chat.openTask"], "string");
   assert.equal(typeof registeredLocale.dict.en["chat.visibleThread"], "string");
+
+  // Daily chat opens on the newest messages and keeps the viewport while older records are prepended.
+  assert.match(source, /const messagesRef = useRef\(null\)/);
+  assert.match(source, /ref: messagesRef/);
+  assert.match(source, /scroller\.scrollTop = scroller\.scrollHeight/);
+  assert.match(source, /preserveScrollRef/);
+  assert.match(source, /preserve\.top \+ Math\.max\(0, scroller\.scrollHeight - preserve\.height\)/);
 
   // Vision-model settings and truthful delivery notes must remain wired in both languages.
   assert.match(source, /action: 'listModels'/);

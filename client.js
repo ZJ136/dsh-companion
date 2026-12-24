@@ -406,6 +406,8 @@ window.__ModuleLoader__.load({
       const [savedSessions, setSavedSessions] = useState([]);
       const transcriptRequestRef = useRef(0);
       const transcriptForRef = useRef(null);
+      const messagesRef = useRef(null);
+      const preserveScrollRef = useRef(null);
       const triggerRef = useRef(null);
       const dialogRef = useRef(null);
       const [pendingDelete, setPendingDelete] = useState(false);
@@ -530,6 +532,22 @@ window.__ModuleLoader__.load({
         void loadTranscript(selectedId);
         void loadTasks(selectedId);
       }, [open, tab, selectedId]);
+      // 聊天记录按时间正序显示，但进入面板、切换伴侣、发送消息或收到新回复时
+      // 默认停在最底部，用户不需要每次都手动把滚动条拉到最新位置。加载更早记录
+      // 时 preserveScrollRef 会保留当前视口，避免把正在读的旧消息突然顶走。
+      useEffect(() => {
+        if (!open || tab !== 'chat') return undefined;
+        const scroller = messagesRef.current;
+        if (!scroller) return undefined;
+        const preserve = preserveScrollRef.current;
+        if (preserve) {
+          scroller.scrollTop = preserve.top + Math.max(0, scroller.scrollHeight - preserve.height);
+          preserveScrollRef.current = null;
+        } else {
+          scroller.scrollTop = scroller.scrollHeight;
+        }
+        return undefined;
+      }, [open, tab, selectedId, transcript, pendingText, busy]);
       useEffect(() => {
         if (!open) return undefined;
         const previousFocus = document.activeElement;
@@ -663,7 +681,10 @@ window.__ModuleLoader__.load({
       }
       async function loadOlder() {
         if (!selectedId || !hasOlder || !Number.isFinite(olderCursor) || transcriptLoading) return;
-        await loadTranscript(selectedId, { before: olderCursor, limit: 120, prepend: true });
+        const scroller = messagesRef.current;
+        preserveScrollRef.current = scroller ? { top: scroller.scrollTop, height: scroller.scrollHeight } : null;
+        const ok = await loadTranscript(selectedId, { before: olderCursor, limit: 120, prepend: true });
+        if (!ok) preserveScrollRef.current = null;
       }
 
       function onTabKeyDown(event) {
@@ -866,7 +887,7 @@ window.__ModuleLoader__.load({
             h('p', { className: 'dsh-companion-hint' }, t('chat.note')),
             legacyCount > 0 ? h('p', { className: 'dsh-companion-hint' }, t('chat.legacyNote')) : null,
             transcriptWarnings.length > 0 ? h('p', { className: 'dsh-companion-hint' }, t('chat.transcriptWarning')) : null,
-            h('div', { className: 'dsh-companion-messages', role: 'log', 'aria-live': 'polite' },
+            h('div', { ref: messagesRef, className: 'dsh-companion-messages', role: 'log', 'aria-live': 'polite' },
               olderButton,
               messages.length === 0 && !transcriptLoading ? h('p', { className: 'dsh-companion-status' }, t('chat.empty')) : transcriptRows,
               pendingText ? h('div', { className: 'dsh-companion-message is-user is-pending' }, h('span', { className: 'dsh-companion-message-role' }, t('chat.you')), pendingText) : null,

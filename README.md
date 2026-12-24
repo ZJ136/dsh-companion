@@ -2,7 +2,7 @@
 
 Companion plugin for DeepSeek Harness: local persona profiles, persistent panel-only daily chat, separate visible work sessions, image input, and whispers that can become memories when the owner answers them. The Host layer is shared by the bundled panel and the dsh-pet fork through `ctx.companion`.
 
-Version 0.5.0 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
+Version 0.5.1 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
 
 ## DSH companion plugin suite — designed to work together
 
@@ -16,11 +16,11 @@ This repository is one of **three companion plugins for DeepSeek Harness** maint
 
 Coordination uses optional DSH host services, not hard dependencies: the companion panel works without a pet; without Memory Book, chat still works but relationship-memory capture reports unavailable; the pet keeps its native path when no companion profile matches; Memory Book also works independently. For the full stack, enable all three and use the same id for the pet and its companion profile (for example `main`).
 
-Verified compatible versions: `dsh-companion 0.5.0` + `dsh-memory-book 3.7.2` + `dsh-pet-companion 0.4.14-companion.8` on DSH `0.4.0-alpha.1`. The `.7` pet fork excludes `origin: "side"` companion threads from work-status tracking and system notifications; see [Live validation](#live-validation). See the [pet adapter notes](https://github.com/ZJ136/dsh-pet-companion/blob/main/dsh-pet/COMPANION-ADAPTER.md), [Memory Book](https://github.com/ZJ136/dsh-memory-book#readme), and the [API contract](https://github.com/ZJ136/dsh-companion/blob/main/docs/API.md).
+Verified compatible versions: `dsh-companion 0.5.1` + `dsh-memory-book 3.7.2` + `dsh-pet-companion 0.4.14-companion.8` on DSH `0.4.0-alpha.1`. The `.7` pet fork excludes `origin: "side"` companion threads from work-status tracking and system notifications; see [Live validation](#live-validation). See the [pet adapter notes](https://github.com/ZJ136/dsh-pet-companion/blob/main/dsh-pet/COMPANION-ADAPTER.md), [Memory Book](https://github.com/ZJ136/dsh-memory-book#readme), and the [API contract](https://github.com/ZJ136/dsh-companion/blob/main/docs/API.md).
 
 ## What is in this MVP
 
-- Visible Client UI: a **伴侣** button in the conversation composer dock opens a panel with **伴侣档案** and **对话** tabs. The chat tab reads the companion’s real DSH agent history (including hidden panel-only threads), includes earlier pet-local records as read-only history, renders images and whispers, pages older records, and lists delegated work sessions with an **Open work session** action.
+- Visible Client UI: a **伴侣** button in the conversation composer dock opens a panel with **伴侣档案** and **对话** tabs. The chat tab reads the companion’s real DSH agent history (including hidden panel-only threads), includes earlier pet-local records as read-only history, renders images and whispers, opens at the newest messages, auto-follows new replies, preserves the viewport while loading older records, and lists delegated work sessions with an **Open work session** action.
 - Companion profiles stored locally (`$DSH_HOME/companion/companions.json` by default)
   - id, name, description, persona, instructions, task preset, optional cwd, optional vision model, whisper settings
 - A dynamic DSH agent preset per companion: `companion-<id>`
@@ -63,7 +63,7 @@ This package is not itself a dsh-pet fork. The companion-enabled fork at `../dsh
 After installation, a small **伴侣** button appears in the conversation composer dock (next to other plugin buttons). It opens a dialog with:
 
 - **伴侣档案** — list, create, edit, save, and delete companions; fields include name, id, description, persona, instructions, task preset, cwd, vision model, whisper enable/prompt/character limit/cooldown. The vision-model selector lists only models that declare image input and explains that selecting another model/provider may add cost and sends pictures to it. The derived preset id and affect owner are shown after save.
-- **对话** — choose a companion, send a message (waits for `chatAndWait`), see the transcript, generate a **碎碎念**, start a new daily conversation, or open a delegated work session from its task card. Daily chat no longer shows raw DSH session ids; the panel explains that this thread stays in the companion while action requests get separate work sessions. Disabled/throttled whispers and errors appear as status text; an empty store shows a first-run explanation.
+- **对话** — choose a companion, send a message (waits for `chatAndWait`), see the transcript, generate a **碎碎念**, start a new daily conversation, or open a delegated work session from its task card. Daily chat no longer shows raw DSH session ids; the panel explains that this thread stays in the companion while action requests get separate work sessions. The transcript keeps chronological order but opens scrolled to the latest message, follows new replies and the pending user message, and holds the current reading position when older records are prepended. Disabled/throttled whispers and errors appear as status text; an empty store shows a first-run explanation.
 - The panel uses DSH theme tokens and locale registration (`dshCompanion`, zh/en), closes with Escape or the Close button, and is a normal Client plugin (no injected global DOM, no iframe).
 
 A successful live UI smoke on DSH 0.3.0-rc.4 created a profile, saved it, received `UI_OK` from a companion reply, generated a whisper, saw the cooldown notice on an immediate second click, and deleted the profile; the temporary store and session were then removed.

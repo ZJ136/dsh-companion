@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Companion panel transcript now opens at the newest message, automatically follows a newly sent message and replies, and repositions to the latest entry after switching companions or returning to the Chat tab. Messages remain in chronological order.
+- Loading earlier records keeps the current reading viewport instead of jumping to the bottom. The transcript container now has an explicit scroll reference and regression guards in the client test.
+
 ## 0.5.0
 
 - Daily companion chat now uses one persistent **panel-only** DSH agent thread per companion. The Host creates it through `ctx.agents.create` with `meta.origin: "side"` and mounts the companion preset; DSH hides side-origin sessions from the sidebar and content search while the companion panel reads their real history. The thread still has the persona, Memory Book tools, affect owner and context. `chat`/`chatAndWait` report `surface: "panel"` or `"session"` when falling back to an ordinary session.
