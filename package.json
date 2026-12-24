@@ -2,7 +2,7 @@
   "name": "@local/dsh-companion",
   "version": "0.4.1",
   "private": true,
-  "description": "Companion plugin for DSH: local personas, persistent companion transcripts, whisper-to-memory replies, image chat, and task dispatch.",
+  "description": "Companion plugin for DSH: local personas, persistent companion transcripts, whisper-to-memory replies, vision-model image chat and task dispatch. Part of the DSH companion plugin suite with dsh-pet-companion and dsh-memory-book.",
   "license": "MIT",
   "type": "module",
   "main": "./index.js",
@@ -47,5 +47,13 @@
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
+  },
+  "homepage": "https://github.com/ZJ136/dsh-companion#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZJ136/dsh-companion.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ZJ136/dsh-companion/issues"
   }
 }

@@ -4,6 +4,20 @@ Companion plugin for DeepSeek Harness: local persona profiles, persistent compan
 
 Version 0.4.1 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
 
+## DSH companion plugin suite — designed to work together
+
+This repository is one of **three companion plugins for DeepSeek Harness** maintained under ZJ136. Each plugin works on its own; together they form an optional desktop-companion → shared-session → long-term-memory stack:
+
+| Repository | Responsibility | How it fits the suite |
+| --- | --- | --- |
+| [dsh-pet-companion](https://github.com/ZJ136/dsh-pet-companion) | Fork of dsh-pet for desktop pets, animations, bubbles, voice and the desktop helper | Optional desktop front end. For a pet with a matching companion id it forwards text, images and whispers here; without a matching profile it keeps the upstream native path. |
+| **[dsh-companion](https://github.com/ZJ136/dsh-companion) (this repository)** | Companion personas, persistent DSH sessions, answerable whispers, vision-model bridge and the companion panel | The middle layer. Owns the real conversation, persona and tools, uses Memory Book tools, and turns timely whisper replies into a relationship memory plus conservative candidates. |
+| [dsh-memory-book](https://github.com/ZJ136/dsh-memory-book) | Local-first shared long-term memory, read-only unified search, candidates, evidence and a separate affect partition | Shared memory base. Supplies factual/affect tools to companion sessions and keeps native pet support. Companion-owned turns still become episodes, without extracting the same preference or “remember” request twice. |
+
+Coordination uses optional DSH host services, not hard dependencies: the companion panel works without a pet; without Memory Book, chat still works but relationship-memory capture reports unavailable; the pet keeps its native path when no companion profile matches; Memory Book also works independently. For the full stack, enable all three and use the same id for the pet and its companion profile (for example `main`).
+
+Verified compatible versions: `dsh-companion 0.4.1` + `dsh-memory-book 3.7.2` + `dsh-pet-companion 0.4.14-companion.6` on DSH `0.4.0-alpha.1`. See the [pet adapter notes](https://github.com/ZJ136/dsh-pet-companion/blob/main/dsh-pet/COMPANION-ADAPTER.md), [Memory Book](https://github.com/ZJ136/dsh-memory-book#readme), and the [API contract](https://github.com/ZJ136/dsh-companion/blob/main/docs/API.md).
+
 ## What is in this MVP
 
 - Visible Client UI: a **伴侣** button in the conversation composer dock opens a panel with **伴侣档案** and **对话** tabs. The chat tab reads the real DSH session history (not a React-only transcript), includes earlier pet-local records as read-only history, renders images and whispers, pages older records, and lists delegated tasks separately.
