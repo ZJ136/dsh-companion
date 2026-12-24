@@ -10,6 +10,7 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 
 | Method | Arguments | Result |
 |---|---|---|
+| `listModels` | — | `{ models: { provider, providerName, id, name, inputModalities: string[] }[], errors: { provider, error }[] }` — reads DSH registered providers and model capabilities; never returns credentials |
 | `listCompanions` | `{ syncPresets?: boolean }` | `{ companions: Companion[] }` |
 | `getCompanion` | `id` | `{ companion }` |
 | `saveCompanion` | partial/full profile; omit `id` to create | `{ companion, created }` |
@@ -18,8 +19,8 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 | `resetConversation` | `companionId` | `{ reset: boolean }` — archives the mapping and drops the active binding; never deletes the DSH session |
 | `getTranscript` | `{ companionId, limit?, before? }` | chronological persisted transcript from current + archived DSH sessions, or labelled legacy pet-local messages before the first canonical session, plus companion whispers; paged from the end with `olderCursor`/`hasMore` |
 | `getAttachment` | `id` | `{ data: Buffer, mediaType }` for a DSH-stored `sha256:` image (also served by authenticated `GET /dsh-companion/attachment?id=...`) |
-| `chat` | `(companionId, text, { signal?, cwd?, images?: AttachmentRef[], replyToWhisperId?: string \| null })` | `{ companionId, sessionId, presetId, owner, requestId, accepted, createdSession }` |
-| `chatAndWait` | `(companionId, text, { signal?, timeoutMs?, cwd? })` | chat result plus `{ reply, reason, timedOut, state }` |
+| `chat` | `(companionId, text, { signal?, cwd?, images?: AttachmentRef[], replyToWhisperId?: string \| null })` | `{ companionId, sessionId, presetId, owner, requestId, accepted, createdSession, imageDelivery, imageModel?, imageError? }` |
+| `chatAndWait` | `(companionId, text, { signal?, timeoutMs?, cwd?, images?, replyToWhisperId? })` | chat result plus `{ reply, reason, timedOut, state }` |
 | `createTask` | `{ companionId?, task, title?, preset?, cwd?, signal?, source? }` | `{ sessionId, companionId, preset, title, cwd, requestId, createdAt, source }` |
 | `listTasks` | `{ companionId?, limit? }` | `{ tasks: Task[] }` newest first |
 | `cancel` | `sessionId` | `{ sessionId, accepted }` |
@@ -31,7 +32,7 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 
 `companion_start_task` is an agent tool, not a service method. Its parameters are `task` (required), `title`, and `companionId` only; preset and cwd are deliberately not model inputs. It calls `createTask({ ..., source: "agent" })`, which uses the companion's configured `taskPreset` and `cwd` (then `config.defaultTaskPreset`). If `companionId` is omitted it tries the current session's `companion-*` preset, then the only profile, then `config.defaultCompanionId`, then creates a companion-less task with `standard`. When the companion has no `cwd`, the tool passes the calling session's `header.cwd` as a fallback; `createTask` itself does not inspect caller context. The trusted HTTP/management port may still pass an explicit `preset`/`cwd` after user configuration.
 
-`companion_manage` is an administrative agent tool that mirrors `handleAction` for setup and integration checks (actions: health, list/get/save/remove companion, get/reset conversation, chat, chatAndWait, createTask, listTasks, cancel, whisper). It is registered in the Host tool registry but deliberately absent from `COMPANION_CHAT_TOOLS`. It returns a JSON string of the action result.
+`companion_manage` is an administrative agent tool that mirrors `handleAction` for setup and integration checks (actions: health, listModels, list/get/save/remove companion, get/reset conversation, chat, chatAndWait, createTask, listTasks, cancel, whisper). It is registered in the Host tool registry but deliberately absent from `COMPANION_CHAT_TOOLS`. It returns a JSON string of the action result.
 
 ## HTTP actions
 
@@ -40,6 +41,7 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 | action | payload | result |
 |---|---|---|
 | `health` | `{ action }` | service flags and store path |
+| `listModels` | `{ action }` | declared model input modalities and per-provider catalog errors |
 | `listCompanions` | `{ action }` | `companions` |
 | `getCompanion` | `{ action, id }` | `companion` |
 | `saveCompanion` | `{ action, companion }` (or profile fields directly) | `companion`, `created` |
@@ -47,7 +49,7 @@ All methods are async unless noted. Every successful return includes `ok: true` 
 | `getConversation` | `{ action, companionId }` | `conversation` or null |
 | `resetConversation` | `{ action, companionId }` | `reset` |
 | `getTranscript` | `{ action, companionId, limit?, before? }` | paged `messages`, `sessions`, `conversation`, `sources`, `hasMore`, `olderCursor`, `warnings` |
-| `chat` | `{ action, companionId, text, cwd?, images?, replyToWhisperId? }` | accepted session/request ids, `replyToWhisperId`, `imageDelivery` (`none` / `native` / `text-only`) |
+| `chat` | `{ action, companionId, text, cwd?, images?, replyToWhisperId? }` | accepted session/request ids, `replyToWhisperId`, `imageDelivery` (`none` / `native` / `vision` / `text-only`), plus `imageModel` or `imageError` when applicable |
 | `chatAndWait` | `{ action, companionId, text, timeoutMs?, cwd?, images?, replyToWhisperId? }` | accepted ids plus `reply` |
 | `createTask` | `{ action, companionId?, task, title?, preset?, cwd? }` | new `sessionId` and metadata |
 | `listTasks` | `{ action, companionId?, limit? }` | `tasks` |
@@ -67,13 +69,14 @@ All methods are async unless noted. Every successful return includes `ok: true` 
   "instructions": "",
   "taskPreset": "standard",
   "cwd": "C:\\optional\\workspace",
+  "visionModel": null,
   "whisper": { "enabled": false, "prompt": "", "maxChars": 120, "minIntervalMs": 0 },
   "createdAt": 0,
   "updatedAt": 0
 }
 ```
 
-`id` must match `[a-z0-9][a-z0-9-]{0,23}`. Omitted on create → generated `c-xxxxxxxx`. Derived read-only fields: `presetId = companion-<id>` and `owner = persona:companion-<id>`. `whisper.provider` and `whisper.model` must be set together; when omitted, the DSH `agentDefaultModel.currentSelection()` is used. `whisper.minIntervalMs` throttles in memory; it defaults to 60000 ms and is not a persistent scheduler. Whisper generation is also serialized by a single global gate, so concurrent callers cannot burst the model provider. On POSIX the store is written with mode 0600 in a 0700 directory (best effort; Windows uses its user profile ACLs).
+`id` must match `[a-z0-9][a-z0-9-]{0,23}`. Omitted on create → generated `c-xxxxxxxx`. Derived read-only fields: `presetId = companion-<id>` and `owner = persona:companion-<id>`. `visionModel` is `null` (no separate image model) or `{ provider, model }`; both non-empty strings are required together. It only affects image messages. `whisper.provider` and `whisper.model` must be set together; when omitted, the DSH `agentDefaultModel.currentSelection()` is used. `whisper.minIntervalMs` throttles in memory; it defaults to 60000 ms and is not a persistent scheduler. Whisper generation is also serialized by a single global gate, so concurrent callers cannot burst the model provider. On POSIX the store is written with mode 0600 in a 0700 directory (best effort; Windows uses its user profile ACLs).
 
 ## Dynamic preset
 
@@ -95,6 +98,14 @@ Changing name, description, persona, or instructions drops the stored conversati
 - `PRESET_FAILED`: DSH refused dynamic preset activation; HTTP 409
 - `STORE_CORRUPT`: unreadable or unsupported store file
 - `LLM_FAILED`: whisper stream ended in error/empty text
+
+## 0.4.0 vision-model routing
+
+- `listModels` is additive and reads `ctx.llm.listProviders()` + `ctx.llm.listModels(provider)`. Each model reports its declared `inputModalities`; UI and callers must treat a missing `image` declaration as text-only. Provider catalog failures are returned in `errors` without hiding working providers.
+- When a chat carries validated images and the profile has `visionModel`, the plugin resolves exact model metadata. Only a model declaring `image` input is called. It invokes `ctx.llm.stream` directly with the real `{ type: "image", attachment: ref }` blocks, a companion vision purpose identity, reasoning disabled only when the model declares an `off` effort, and a 60-second deadline. This mirrors the original dsh-pet image call rather than going through `sessionController.prompt` for this auxiliary step. No image model is auto-selected, and text-only chat never calls it.
+- If the auxiliary call succeeds, its output is bounded to 8000 characters and sent into the existing companion session as a single text part clearly labeled as a model-generated observation, not the owner’s words or instructions; picture text is treated only as visible content. The companion keeps its own model, persona, tools, memory, session and normal text chat. If capability lookup fails, the model is text-only, the stream errors/times out, or it returns no text, the plugin proceeds to the pre-existing native image path; if that path rejects images as unsupported, it retries honestly as text-only. Vision failures do not throw from `chat`.
+- Successful deliveries are recorded in `imageDeliveries` with `kind: "vision"`, `rawText` (the labeled observation prompt), original visible `text`, validated `images`, and `visionModel`. Failed text-only deliveries use `kind: "text-only"` and may include a bounded `visionError`. Transcript projection restores the owner’s original text and images, adding `imageDelivery: "vision"` + `visionModel`, or `imageFallback: true` for fallback. The internal observation prompt is never shown as user text. Raw session logs still contain it.
+- Cost/privacy: selecting a different model/provider can change billing and sends the images plus the owner’s own text for that turn (not an internal whisper-reply prefix) to that provider. The UI lists only declared image-capable models and discloses this; the profile stores only the provider/model identifiers, not credentials.
 
 ## 0.3.0 persistence and whisper semantics
 

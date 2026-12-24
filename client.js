@@ -33,6 +33,13 @@ window.__ModuleLoader__.load({
         'profile.instructions': '补充指令',
         'profile.taskPreset': '任务 preset',
         'profile.cwd': '工作目录（可选）',
+        'profile.visionModel': '识图模型（可选）',
+        'profile.visionModelNone': '不使用独立识图模型',
+        'profile.visionModelHelp': '只在消息带图片时调用，普通文字聊天仍用当前会话模型。这里只列出声明支持图片输入的模型；选择其他模型或服务商可能产生额外费用，并把图片发送给该模型。',
+        'profile.visionModelLoading': '正在读取可用的识图模型…',
+        'profile.visionModelEmpty': '当前没有声明支持图片输入的可用模型。',
+        'profile.visionModelMissing': '{model} · {provider}（当前配置，未在可用列表）',
+        'profile.visionModelError': '读取识图模型列表失败：{error}',
         'profile.whisper': '碎碎念',
         'profile.whisperEnabled': '开启碎碎念',
         'profile.whisperPrompt': '碎碎念提示词（留空使用人格设定）',
@@ -85,6 +92,8 @@ window.__ModuleLoader__.load({
         'chat.tasks': '托付出去的任务',
         'chat.taskPreset': '{preset} · {time}',
         'chat.imageAlt': '对话图片 {index}',
+        'chat.visionNote': '已由识图模型 {model} 读取图片',
+        'chat.imageFallbackNote': '图片已保存；当前未能识别内容',
         'chat.transcriptWarning': '部分会话暂时无法读取，已显示其余记录。',
         'chat.whisperDisabled': '这个伴侣没有开启碎碎念。',
         'chat.whisperThrottled': '刚刚已经说过一句碎碎念了，约 {seconds} 秒后再试。',
@@ -126,6 +135,13 @@ window.__ModuleLoader__.load({
         'profile.instructions': 'Additional instructions',
         'profile.taskPreset': 'Task preset',
         'profile.cwd': 'Working directory (optional)',
+        'profile.visionModel': 'Vision model (optional)',
+        'profile.visionModelNone': 'No separate vision model',
+        'profile.visionModelHelp': 'Called only for messages with images; text chat keeps using the session model. Only models that declare image input are listed. Choosing another model or provider may add costs and sends the images to that model.',
+        'profile.visionModelLoading': 'Loading available vision models…',
+        'profile.visionModelEmpty': 'No available model currently declares image input.',
+        'profile.visionModelMissing': '{model} · {provider} (configured, not currently listed)',
+        'profile.visionModelError': 'Could not load vision models: {error}',
         'profile.whisper': 'Whisper',
         'profile.whisperEnabled': 'Enable whispers',
         'profile.whisperPrompt': 'Whisper prompt (blank uses the persona)',
@@ -178,6 +194,8 @@ window.__ModuleLoader__.load({
         'chat.tasks': 'Delegated tasks',
         'chat.taskPreset': '{preset} · {time}',
         'chat.imageAlt': 'Conversation image {index}',
+        'chat.visionNote': 'Image read by vision model {model}',
+        'chat.imageFallbackNote': 'Image saved; its contents were not recognized',
         'chat.transcriptWarning': 'Some sessions could not be read; the rest of the record is shown.',
         'chat.whisperDisabled': 'Whispers are disabled for this companion.',
         'chat.whisperThrottled': 'A whisper was just generated; try again in about {seconds} seconds.',
@@ -253,6 +271,7 @@ window.__ModuleLoader__.load({
       '.dsh-companion-message.is-whisper.is-expired, .dsh-companion-message.is-whisper.is-archived { opacity: .68; }',
       '.dsh-companion-whisper-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 11px; line-height: 16px; font-style: normal; }',
       '.dsh-companion-message-images { display: flex; flex-wrap: wrap; gap: 6px; }',
+      '.dsh-companion-message-note { display: block; margin-top: 4px; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; font-style: normal; }',
       '.dsh-companion-message-image { display: block; max-width: min(100%, 320px); max-height: 260px; margin-top: 6px; border-radius: 8px; object-fit: contain; cursor: zoom-in; }',
       '.dsh-companion-link-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; min-height: 24px; min-width: 24px; padding: 0 4px; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 11px; line-height: 16px; text-decoration: underline; cursor: pointer; }',
       '.dsh-companion-link-btn:hover, .dsh-companion-link-btn:focus-visible { color: var(--dsw-alias-label-primary); }',
@@ -271,8 +290,12 @@ window.__ModuleLoader__.load({
       '@media (max-width: 700px) { .dsh-companion-overlay { padding: 0; } .dsh-companion-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; padding: 12px; gap: 10px; } .dsh-companion-body { grid-template-columns: 1fr; } .dsh-companion-list { max-height: 132px; border-right: 0; border-bottom: 1px solid var(--dsw-alias-border-l2); padding: 0 0 8px; } .dsh-companion-field-row { grid-template-columns: 1fr; } }',
     ].join('\n');
 
+    function visionModelKey(provider, model) {
+      return JSON.stringify([String(provider || ''), String(model || '')]);
+    }
+
     function emptyForm() {
-      return { id: '', name: '', description: '', persona: '', instructions: '', taskPreset: 'standard', cwd: '', whisper: { enabled: true, prompt: '', maxChars: 120, minIntervalSec: 60, memoryEnabled: true, replyWindowMin: 15 } };
+      return { id: '', name: '', description: '', persona: '', instructions: '', taskPreset: 'standard', cwd: '', visionModel: null, whisper: { enabled: true, prompt: '', maxChars: 120, minIntervalSec: 60, memoryEnabled: true, replyWindowMin: 15 } };
     }
 
     function formFromCompanion(c) {
@@ -286,6 +309,7 @@ window.__ModuleLoader__.load({
         instructions: c.instructions || '',
         taskPreset: c.taskPreset || 'standard',
         cwd: c.cwd || '',
+        visionModel: c.visionModel && typeof c.visionModel.provider === 'string' && typeof c.visionModel.model === 'string' && c.visionModel.provider && c.visionModel.model ? { provider: c.visionModel.provider, model: c.visionModel.model } : null,
         whisper: { enabled: w.enabled === true, prompt: w.prompt || '', maxChars: Number.isFinite(w.maxChars) ? w.maxChars : 120, minIntervalSec: Math.max(0, Math.round(interval / 1000)), memoryEnabled: w.memoryEnabled !== false, replyWindowMin: Math.max(1, Math.min(120, Math.round((Number.isFinite(w.replyWindowMs) ? w.replyWindowMs : 900000) / 60000))) },
       };
     }
@@ -302,6 +326,7 @@ window.__ModuleLoader__.load({
         instructions: form.instructions,
         taskPreset: form.taskPreset,
         cwd: form.cwd,
+        visionModel: form.visionModel && form.visionModel.provider && form.visionModel.model ? { provider: form.visionModel.provider, model: form.visionModel.model } : null,
         whisper: {
           enabled: whisper.enabled === true,
           prompt: whisper.prompt,
@@ -366,6 +391,9 @@ window.__ModuleLoader__.load({
       const [conversation, setConversation] = useState(null);
       const [legacyCount, setLegacyCount] = useState(0);
       const [transcriptWarnings, setTranscriptWarnings] = useState([]);
+      const [visionModels, setVisionModels] = useState([]);
+      const [visionModelsLoading, setVisionModelsLoading] = useState(false);
+      const [visionModelsError, setVisionModelsError] = useState('');
       const [transcriptLoading, setTranscriptLoading] = useState(false);
       const [replyToId, setReplyToId] = useState(null);
       const [pendingText, setPendingText] = useState('');
@@ -428,6 +456,17 @@ window.__ModuleLoader__.load({
           setLoading(false);
         }
       }
+      async function loadModels() {
+        setVisionModelsLoading(true);
+        setVisionModelsError('');
+        try {
+          const data = await postCompanion({ action: 'listModels' });
+          const list = (Array.isArray(data.models) ? data.models : []).filter((item) => item && typeof item.provider === 'string' && typeof item.id === 'string' && Array.isArray(item.inputModalities) && item.inputModalities.includes('image'));
+          setVisionModels(list);
+        } catch (err) {
+          setVisionModelsError(err && err.message ? err.message : String(err || ''));
+        } finally { setVisionModelsLoading(false); }
+      }
       async function loadTranscript(companionId, options = {}) {
         const id = companionId || selectedId;
         if (!id) return false;
@@ -468,7 +507,7 @@ window.__ModuleLoader__.load({
         } catch (err) { /* transcript remains usable if task metadata cannot be read */ }
       }
       useEffect(() => {
-        if (open) void load();
+        if (open) { void load(); void loadModels(); }
       }, [open]);
       useEffect(() => {
         if (!open || tab !== 'chat' || !selectedId) return;
@@ -505,6 +544,13 @@ window.__ModuleLoader__.load({
       }, [open]);
 
       function updateField(key, value) { setForm((previous) => ({ ...previous, [key]: value })); }
+      function updateVisionModel(value) {
+        if (!value) { updateField('visionModel', null); return; }
+        try {
+          const pair = JSON.parse(value);
+          if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string' && pair[0] && pair[1]) updateField('visionModel', { provider: pair[0], model: pair[1] });
+        } catch (err) { /* ignore malformed select values */ }
+      }
       function updateWhisper(key, value) { setForm((previous) => ({ ...previous, whisper: { ...previous.whisper, [key]: value } })); }
       function startNew() {
         clearMessages();
@@ -669,6 +715,23 @@ window.__ModuleLoader__.load({
             h('label', { className: 'dsh-companion-field' }, t('profile.cwd'),
               h('input', { className: 'dsh-companion-input', value: form.cwd, onChange: (event) => updateField('cwd', event.target.value), placeholder: 'C:\\optional\\workspace' })),
           ),
+          (() => {
+            const configured = form.visionModel && form.visionModel.provider && form.visionModel.model ? form.visionModel : null;
+            const configuredKey = configured ? visionModelKey(configured.provider, configured.model) : '';
+            const configuredListed = configured && visionModels.some((item) => item.provider === configured.provider && item.id === configured.model);
+            const modelStatus = visionModelsLoading ? t('profile.visionModelLoading') : visionModelsError ? t('profile.visionModelError', { error: visionModelsError }) : visionModels.length === 0 ? t('profile.visionModelEmpty') : '';
+            return h(React.Fragment, null,
+              h('label', { className: 'dsh-companion-field' }, t('profile.visionModel'),
+                h('select', { className: 'dsh-companion-input', value: configuredKey, onChange: (event) => updateVisionModel(event.target.value) },
+                  h('option', { value: '' }, t('profile.visionModelNone')),
+                  configured && !configuredListed ? h('option', { value: configuredKey }, t('profile.visionModelMissing', { model: configured.model, provider: configured.provider })) : null,
+                  visionModels.map((item) => h('option', { key: visionModelKey(item.provider, item.id), value: visionModelKey(item.provider, item.id) }, (item.name || item.id) + ' · ' + (item.providerName || item.provider))),
+                ),
+              ),
+              h('p', { className: 'dsh-companion-hint' }, t('profile.visionModelHelp')),
+              modelStatus ? h('p', { className: 'dsh-companion-hint', role: visionModelsError ? 'alert' : undefined }, modelStatus) : null,
+            );
+          })(),
           h('fieldset', { style: { border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 } },
             h('legend', { className: 'dsh-companion-hint', style: { padding: 0, marginBottom: 4 } }, t('profile.whisper')),
             h('label', { className: 'dsh-companion-hint', style: { display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' } },
@@ -752,6 +815,7 @@ window.__ModuleLoader__.load({
           images.length > 0 ? h('div', { className: 'dsh-companion-message-images' }, images.map((image, index) => h('a', {
             key: image.attachmentId + '-' + index, href: attachmentUrl(image.attachmentId), target: '_blank', rel: 'noopener noreferrer',
           }, h('img', { className: 'dsh-companion-message-image', src: attachmentUrl(image.attachmentId), alt: t('chat.imageAlt', { index: index + 1 }), loading: 'lazy' })))) : null,
+          message.imageDelivery === 'vision' && message.visionModel ? h('span', { className: 'dsh-companion-message-note' }, t('chat.visionNote', { model: message.visionModel.model })) : message.imageFallback ? h('span', { className: 'dsh-companion-message-note' }, t('chat.imageFallbackNote')) : null,
           contract ? h('div', { className: 'dsh-companion-whisper-meta' },
             h('span', null, whisperStatusText(contract)),
             contract.status === 'awaiting' ? h('button', { type: 'button', className: 'dsh-companion-link-btn', onClick: () => { setReplyToId(contract.id); } }, t('chat.replyWhisper')) : null,

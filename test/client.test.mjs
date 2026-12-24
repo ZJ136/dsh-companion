@@ -50,7 +50,7 @@ test("client bundle registers the companion dock and provides zh/en dictionaries
   assert.equal(typeof registeredSlot.component, "function");
 
   const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(pkg.version, "0.3.0");
+  assert.equal(pkg.version, "0.4.0");
   assert.equal(pkg.exports["./client"], "./client.js");
   assert.equal(pkg.dsh.client.platform, "web");
   assert.equal(pkg.dsh.client.immediately, true);
@@ -66,4 +66,13 @@ test("client bundle registers the companion dock and provides zh/en dictionaries
   assert.equal(source.includes("setReplyDismissedId"), false);
   assert.equal(registeredLocale.dict.zh["chat.whisperNoteDisabled"].includes("普通聊天"), true);
   assert.equal(typeof registeredLocale.dict.en["chat.whisperNoteDisabled"], "string");
+
+  // Vision-model settings and truthful delivery notes must remain wired in both languages.
+  assert.match(source, /action: 'listModels'/);
+  assert.match(source, /visionModelKey/);
+  assert.match(source, /profile\.visionModelHelp/);
+  assert.match(source, /chat\.visionNote/);
+  assert.equal(registeredLocale.dict.zh["profile.visionModelHelp"].includes("额外费用"), true);
+  assert.equal(registeredLocale.dict.en["profile.visionModelHelp"].includes("image input"), true);
+  assert.equal(typeof registeredLocale.dict.en["chat.imageFallbackNote"], "string");
 });

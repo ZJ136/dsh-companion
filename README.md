@@ -2,20 +2,20 @@
 
 Companion plugin for DeepSeek Harness: local persona profiles, persistent companion chat, image input, task dispatch, and whispers that can become memories when the owner answers them. The Host layer is shared by the bundled panel and the dsh-pet fork through `ctx.companion`.
 
-Version 0.3.0 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
+Version 0.4.0 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1. (0.2.1 was the last build published for DSH 0.3.0-rc.4.)
 
 ## What is in this MVP
 
 - Visible Client UI: a **伴侣** button in the conversation composer dock opens a panel with **伴侣档案** and **对话** tabs. The chat tab reads the real DSH session history (not a React-only transcript), includes earlier pet-local records as read-only history, renders images and whispers, pages older records, and lists delegated tasks separately.
 - Companion profiles stored locally (`$DSH_HOME/companion/companions.json` by default)
-  - id, name, description, persona, instructions, task preset, optional cwd, whisper settings
+  - id, name, description, persona, instructions, task preset, optional cwd, optional vision model, whisper settings
 - A dynamic DSH agent preset per companion: `companion-<id>`
   - persona prompt from the profile
   - explicit native-tool allowlist (Memory Book tools and `companion_start_task`; no web, shell, file, or admin tools)
   - Memory Book affect owner becomes `persona:companion-<id>`; factual memories stay shared
 - Chat orchestration
   - `chat` opens or reuses the companion conversation session and queues the prompt
-  - image chat accepts validated persisted DSH attachment references and sends real image blocks when the session model supports images; a text-only model still receives the one companion-routed turn with an explicit note that it cannot see the picture, while the image remains attached to the visible transcript
+  - image chat accepts validated persisted DSH attachment references. With an optional per-companion `visionModel`, images are sent as real image blocks directly through DSH’s LLM layer to that model only when it declares `image` input; a 60-second call produces a labeled observation for the companion’s own session, so text chat keeps the current model, persona, tools and history. Without a configured vision model the existing native image-block path is used when the session model supports it. Any unavailable/failed vision result falls back to the same honest text-only note and keeps the pictures visible in the transcript
   - earlier sessions are archived across reset/preset changes and stay visible in the companion transcript
   - `chatAndWait` also waits for quiescence and returns the newest assistant text
 - Task dispatch
@@ -33,17 +33,18 @@ Version 0.3.0 targets DSH `^0.4.0-alpha.1` and is verified on DSH 0.4.0-alpha.1.
 - External ports
   - Host service `ctx.companion`
   - authenticated DSH web route: `POST /dsh-companion` with an action payload
+  - `listModels` reads DSH’s registered providers and each model’s declared `inputModalities` for the vision-model selector; catalog errors are reported per provider
   - optional plugin config: `storeFile`, `defaultCwd`, `defaultTaskPreset`, `defaultCompanionId`, `presetOrder`
 
 ## Not included yet
 
-This package is not itself a dsh-pet fork. The companion-enabled fork at `../dsh-pet-companion-fork/dsh-pet` (version `0.4.14-companion.4`) now routes text chat, image chat, manual/periodic whispers and sleep talk through this service. With a matching companion profile there is no native-model fallback. The older upstream boundary notes in `docs/DSH_PET_FORK.md` describe the initial `.1` bridge; the current `.4` behavior is recorded in the fork’s `COMPANION-ADAPTER.md`.
+This package is not itself a dsh-pet fork. The companion-enabled fork at `../dsh-pet-companion-fork/dsh-pet` (version `0.4.14-companion.5`) now routes text chat, image chat, manual/periodic whispers and sleep talk through this service. With a matching companion profile there is no native-model fallback. The older upstream boundary notes in `docs/DSH_PET_FORK.md` describe the initial `.1` bridge; the current behavior is recorded in the fork’s `COMPANION-ADAPTER.md`.
 
 ## Client UI
 
 After installation, a small **伴侣** button appears in the conversation composer dock (next to other plugin buttons). It opens a dialog with:
 
-- **伴侣档案** — list, create, edit, save, and delete companions; fields include name, id, description, persona, instructions, task preset, cwd, whisper enable/prompt/character limit/cooldown. The derived preset id and affect owner are shown after save.
+- **伴侣档案** — list, create, edit, save, and delete companions; fields include name, id, description, persona, instructions, task preset, cwd, vision model, whisper enable/prompt/character limit/cooldown. The vision-model selector lists only models that declare image input and explains that selecting another model/provider may add cost and sends pictures to it. The derived preset id and affect owner are shown after save.
 - **对话** — choose a companion, send a message (waits for `chatAndWait`), see the transcript, generate a **碎碎念**, or start a new conversation mapping. Disabled/throttled whispers and errors appear as status text; an empty store shows a first-run explanation.
 - The panel uses DSH theme tokens and locale registration (`dshCompanion`, zh/en), closes with Escape or the Close button, and is a normal Client plugin (no injected global DOM, no iframe).
 
@@ -113,7 +114,7 @@ node --check index.js
 node --test "test/*.test.mjs"
 ```
 
-Twenty-three tests cover profile validation/persistence, dynamic persona presets, chat session reuse and concurrent-chat serialization, task dispatch and the agent-tool privilege boundary, chatAndWait/timeout behavior, whisper model selection/clipping/throttling/serialization and custom-instruction prompts, HTTP content-type/method guards, cwd fallback, and the Client module slot/locale registration.
+Twenty-seven tests cover profile validation/persistence (including vision-model validation/clearing), dynamic persona presets, chat session reuse and concurrent-chat serialization, task dispatch and the agent-tool privilege boundary, chatAndWait/timeout behavior, whisper model selection/clipping/throttling/serialization and custom-instruction prompts, HTTP content-type/method guards, cwd fallback, model catalog capabilities, direct vision-model image blocks, labeled observation injection, transcript projection, honest vision-failure fallback, and the Client module slot/locale registration.
 
 `npm run bench` runs a synthetic in-process microbenchmark (fake session controller; no model network calls). On the baseline machine with 40 companions: listCompanions ~0.12 ms/op, getCompanion ~0.003 ms/op, warm chat ~0.004 ms/op, saveCompanion (JSON write) ~1.8 ms/op, createTask (new session + JSON write) ~1.9 ms/op. These are local indicative numbers, not end-to-end model latency.
 
@@ -133,3 +134,5 @@ Twenty-three tests cover profile validation/persistence, dynamic persona presets
 ## Live validation
 
 On this DSH 0.3.0-rc.4 installation the bundle was installed and activated, `companion_manage`/`companion_start_task` became available, and a temporary `selftest` profile was exercised end to end: `chatAndWait` returned a real reply from a `companion-selftest` session whose `memory_agent_context` reported `agentPreset: companion-selftest` and `affectOwner: persona:companion-selftest`; `whisper` returned a generated short line; `companion_start_task` created independent sessions and the calling-session cwd fallback was confirmed in the session header. The temporary profile, store, and test sessions were removed afterward. After the security/performance review the bundle was reloaded and re-tested: the live companion session request header contained only the allowed Memory Book tools + `companion_start_task` (no web/admin tools), an immediate second whisper was throttled, and task dispatch still used the configured preset and workspace cwd. The 0.2.0 Client UI was then validated live: the **伴侣** dock button opened the panel, a profile was created through the form and saved, a chat returned `UI_OK`, a whisper rendered, an immediate second whisper showed the cooldown, and deletion returned to the empty state. The temporary store and chat session were removed; the bundle remains installed for the next integration step. Finally, 0.2.1 was validated through the dsh-pet fork (`companion-adapter` branch): a live pet chat returned `PET_BRIDGE_OK` from a `companion-main` conversation session, and a live whisper consumed companion's 60-second cooldown. Test profiles, store, chat session and two test memory turns were removed; original dsh-pet was re-enabled. See `docs/DSH_PET_FORK.md`.
+
+On 2026-12-24, companion 0.4.0 was verified on DSH 0.4.0-alpha.1 with a generated 960×540 test image containing a red circle, a blue square, a green triangle and the text `VISION TEST 7Q`. The current custom token route declares text-only input, while the built-in `deepseek-account / deepseek-flash` route declares `[text,image]`. A temporary companion configured with that vision model sent the real image block through `ctx.llm.stream`; the vision model correctly reported all three shapes and the exact text, and the companion reply was returned in about 2.6 seconds. The stored transcript projected the owner’s original text and image with vision attribution while hiding the internal observation prompt. A selected text-only model was never sent images in tests, and failing vision requests fell back honestly. The temporary companion, its session, its projection cache and the synthetic attachment were removed after verification.

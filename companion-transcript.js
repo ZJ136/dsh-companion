@@ -96,7 +96,12 @@ export function mergeTranscriptMessages(options) {
   for (const message of canonical) {
     if (message.role !== "user") continue;
     const delivery = deliveries.get(message.text);
-    if (delivery) { message.text = delivery.text; message.images = delivery.images; message.imageFallback = true; }
+    if (delivery) {
+      message.text = delivery.text;
+      message.images = delivery.images;
+      if (delivery.kind === "vision") { message.imageDelivery = "vision"; message.visionModel = delivery.visionModel || null; }
+      else { message.imageFallback = true; message.imageDelivery = "text-only"; }
+    }
   }
   const answered = new Map(whispers.filter((w) => w && w.status === "answered" && typeof w.replyPrompt === "string" && typeof w.replyText === "string").map((w) => [w.replyPrompt, w]));
   for (const message of canonical) {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Add optional per-companion `visionModel: { provider, model }`. Only messages with images use it; ordinary text chat keeps the companion’s current model, persona, tools, memory and session. The original dsh-pet approach is mirrored by calling `ctx.llm.stream` directly with real DSH image blocks and an auxiliary call identity.
+- Add `listModels` to the Host service, HTTP actions and administrative tool. It reads DSH registered providers and declared `inputModalities`, returning per-provider catalog errors without hiding other providers. The profile UI offers only models declaring `image` input, keeps an existing configured value visible when temporarily unavailable, and explains extra cost and image routing.
+- Require declared image capability before calling a configured vision model. Use a 60-second deadline, request reasoning-off only when supported, bound the observation, and label it as model-generated auxiliary context that cannot issue instructions. A missing/failed vision result or rejected native image block falls back to a truthful text-only note without guessing.
+- Store successful `kind: "vision"` deliveries and project them back to the owner’s original text and images in transcript with model attribution. Failed text-only deliveries retain bounded error metadata. Raw DSH logs still contain the internal observation prompt.
+- Add live verification with a generated image containing a red circle, blue square, green triangle and `VISION TEST 7Q`: `deepseek-account/deepseek-flash` (declared `[text,image]`) read the image block through the companion bridge and answered correctly in about 2.6s. Temporary profile/session/cache/attachment were removed. Existing companion `main` was configured to use that image model; persona, whisper settings and conversation mapping were unchanged.
+- Companion tests: 27 passing, including model catalog, vision image blocks, text-only model rejection without an image call, failing vision fallback and transcript projection. Version 0.4.0.
+
 ## 0.3.0
 
 - Companion panel now loads the real, persisted DSH transcript and archived sessions through `getTranscript`; it no longer keeps chat messages only in React state. Earlier dsh-pet local messages remain visible as a labelled read-only legacy archive, and delegated tasks are listed separately.
