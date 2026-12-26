@@ -35,6 +35,13 @@ function fakeSessionController() {
     },
     async rename(request) { calls.push({ type: "rename", request }); return { title: request.title, seq: 0 }; },
     async cancel(request) { calls.push({ type: "cancel", request }); return { accepted: true }; },
+    async selectModel(request) {
+      calls.push({ type: "selectModel", request });
+      const selected = { provider: request.provider, model: request.model, ...(request.reasoningEffort === undefined ? {} : { reasoningEffort: request.reasoningEffort }) };
+      const session = sessions.get(request.sessionId) || {};
+      sessions.set(request.sessionId, { ...session, model: selected });
+      return { selected };
+    },
   };
 }
 
@@ -265,6 +272,58 @@ test("daily chat uses a persistent panel-only side thread while work tasks open 
   assert.match(taskTool.description, /Do not call for casual conversation/);
   assert.match(presets.registered[0].plugins.find((item) => item.name === "@deepseek-ai/dsh-persona").config.prefix, /不要为此调用 companion_start_task/);
   assert.match(presets.registered[0].plugins.find((item) => item.name === "@deepseek-ai/dsh-persona").config.prefix, /请求含糊时先用一句话确认/);
+});
+
+test("daily chat follows the latest DSH default model even on an existing companion thread", async (t) => {
+  const agents = fakeAgents();
+  const presets = fakeAgentPresets();
+  const controller = fakeSessionController();
+  let selection = { provider: "provider-a", model: "model-a", reasoningEffort: "low" };
+  const h = await setup(t, {
+    agents, agentPresets: presets, sessionController: controller,
+    agentDefaultModel: { currentSelection() { return selection; } },
+  });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "陪伴型角色", taskPreset: "standard", cwd: h.dir });
+  const first = await h.core.chatAndWait("mei", "你好", { timeoutMs: 5000 });
+  assert.equal(first.sessionId, "panel-test-1");
+  assert.equal(first.createdSession, true);
+  assert.equal(agents.calls.length, 1);
+  assert.deepEqual({ provider: agents.calls[0].agentOptions.provider, model: agents.calls[0].agentOptions.model, reasoningEffort: agents.calls[0].agentOptions.reasoningEffort }, selection);
+  let applied = controller.calls.filter((call) => call.type === "selectModel");
+  assert.equal(applied.length, 1);
+  assert.deepEqual(applied[0].request, { sessionId: "panel-test-1", ...selection });
+
+  selection = { provider: "provider-b", model: "model-b", reasoningEffort: "high" };
+  const second = await h.core.chatAndWait("mei", "换个模型继续聊", { timeoutMs: 5000 });
+  assert.equal(second.sessionId, "panel-test-1", "the existing companion thread is reused");
+  assert.equal(second.createdSession, false);
+  assert.equal(agents.calls.length, 1, "following the default model does not create another thread");
+  applied = controller.calls.filter((call) => call.type === "selectModel");
+  assert.equal(applied.length, 2);
+  assert.deepEqual(applied.at(-1).request, { sessionId: "panel-test-1", ...selection });
+  const lastPromptIndex = controller.calls.findLastIndex((call) => call.type === "prompt");
+  assert.ok(controller.calls.indexOf(applied.at(-1)) < lastPromptIndex, "the new model is selected before the message is sent");
+
+  selection = { provider: "provider-c", model: "model-c" };
+  await h.core.chat("mei", "不带思考档位也可以跟随");
+  applied = controller.calls.filter((call) => call.type === "selectModel");
+  assert.deepEqual(applied.at(-1).request, { sessionId: "panel-test-1", provider: "provider-c", model: "model-c" });
+});
+
+test("an unavailable latest model does not block daily chat on the existing thread", async (t) => {
+  const agents = fakeAgents();
+  const controller = fakeSessionController();
+  controller.selectModel = async (request) => {
+    controller.calls.push({ type: "selectModel", request });
+    throw new Error("session/model-unavailable");
+  };
+  const h = await setup(t, { agents, sessionController: controller });
+  await h.core.saveCompanion({ id: "mei", name: "小梅", persona: "陪伴型角色", cwd: h.dir });
+  const result = await h.core.chatAndWait("mei", "还能说话吗", { timeoutMs: 5000 });
+  assert.equal(result.ok, true);
+  assert.equal(result.reply, "最新回复");
+  assert.equal(controller.calls.filter((call) => call.type === "selectModel").length, 1);
+  assert.ok(controller.calls.filter((call) => call.type === "prompt").length >= 1);
 });
 
 test("legacy top-level daily chat migrates to hidden history and the old source is archived", async (t) => {

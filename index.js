@@ -500,6 +500,33 @@ export function createCompanionCore(options = {}) {
     return svc;
   }
 
+  function currentDefaultModelSelection() {
+    const defaults = getHostService(ctx, "agentDefaultModel");
+    if (!defaults || typeof defaults.currentSelection !== "function") return null;
+    try {
+      const selection = defaults.currentSelection();
+      if (!selection || typeof selection.provider !== "string" || selection.provider === "" || typeof selection.model !== "string" || selection.model === "") return null;
+      return selection;
+    } catch { return null; }
+  }
+
+  // DSH saves the model chosen in any ordinary or companion session as the shared default.
+  // A companion thread outlives individual model changes, so apply that latest selection before
+  // every daily message. New threads already receive it through agentOptions; applying it here
+  // also covers reused and migrated threads that still carry an older model selection.
+  async function followCurrentDefaultModel(controller, conversation) {
+    const selection = currentDefaultModelSelection();
+    if (!selection || !conversation || typeof conversation.sessionId !== "string" || !controller || typeof controller.selectModel !== "function") return null;
+    const request = { sessionId: conversation.sessionId, provider: selection.provider, model: selection.model, ...(selection.reasoningEffort !== undefined ? { reasoningEffort: selection.reasoningEffort } : {}) };
+    try {
+      const result = await controller.selectModel(request);
+      return result && result.selected ? result.selected : request;
+    } catch (error) {
+      logWarn(log, "[dsh-companion] could not apply the latest default model to the companion thread: " + clip(messageOf(error), 240));
+      return null;
+    }
+  }
+
   async function ensurePreset(profile) {
     return withKeyLock(presetLocks, profile.id, () => ensurePresetLocked(profile));
   }
@@ -821,6 +848,7 @@ export function createCompanionCore(options = {}) {
         await persist();
       }
     }
+    await followCurrentDefaultModel(controller, conversation);
     let before = null;
     if (options2.waitForReply && typeof controller.state === "function") {
       try { before = await controller.state({ sessionId: conversation.sessionId }, signal); } catch { before = null; }

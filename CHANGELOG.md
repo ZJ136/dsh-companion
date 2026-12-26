@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+
+- Daily companion chat now follows DSH’s latest default model on every message. Before sending a prompt, an existing, reused or migrated companion thread is aligned to `agentDefaultModel.currentSelection()` through `sessionController.selectModel`; new threads still receive that selection at creation. Changing the model in any DSH session therefore applies to the companion on its next message without resetting the conversation, losing history or expiring whispers.
+- If the default-model service or its session selection method is unavailable, or applying the selection fails, the failure is logged and the message still uses the thread’s current model instead of blocking conversation.
+- Verified on DSH 0.4.0-alpha.2: a temporary companion replied on the same panel-only thread across two real rounds, and an existing companion conversation recorded the default `deepseek-account / deepseek-flash` model selection. Regression suite: 38 tests pass, including a mutable default-model switch on a reused thread and the unavailable-model fallback.
 ## 0.5.2
 
 - Balance whisper frequency with relationship-memory capture. A new promotable whisper no longer expires all earlier awaiting whispers; up to six awaiting whispers per companion coexist through their own full `replyWindowMs` (overflow expires the oldest). With the pet’s default five-minute periodic whisper and the default fifteen-minute window, the last three chances stay answerable.
